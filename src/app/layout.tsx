@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./tailwind.css";
 import "./portal.css";
 
 const siteUrl = "https://tedx.mec.ac.in";

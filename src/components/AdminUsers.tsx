@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { watchTedxTable } from "@/lib/realtime";
+import { AdminPageTitle, adminButton, adminSelect, adminTable, adminTd, adminTh } from "@/components/AdminPrimitives";
 
 type Profile = { user_id: string; email: string; full_name: string; role: "participant" | "volunteer" | "admin"; created_at: string };
 
@@ -37,10 +38,10 @@ export default function AdminUsers() {
     if (!error) await refresh();
   }
 
-  return <AdminShell><div className="admin-inner">
-    <div className="admin-toolbar"><h2>Users</h2><button className="portal-button" onClick={() => void refresh()}>Refresh</button></div>
-    <p className="portal-note">The first account is the initial admin. Role changes are checked in Postgres and recorded in the audit log.</p>
-    {message && <p className="portal-message" role="status">{message}</p>}
-    <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Name</th><th>Email</th><th>Created</th><th>Role</th></tr></thead><tbody>{profiles.map((profile) => <tr key={profile.user_id}><td>{profile.full_name || "—"}</td><td>{profile.email}</td><td>{new Date(profile.created_at).toLocaleDateString()}</td><td><select disabled={busy} aria-label={`Role for ${profile.email}`} value={profile.role} onChange={(event) => void updateRole(profile, event.target.value as Profile["role"])}><option value="participant">Participant</option><option value="volunteer">Volunteer</option><option value="admin">Admin</option></select></td></tr>)}</tbody></table></div>
+  return <AdminShell><div className="space-y-5">
+    <AdminPageTitle title="Users" action={<button className={adminButton} onClick={() => void refresh()}>Refresh</button>} />
+    <p className="text-xs text-zinc-500">The first account is the initial admin. Role changes are checked in Postgres and recorded in the audit log.</p>
+    {message && <p className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-400" role="status">{message}</p>}
+    <div className="overflow-x-auto rounded-md border border-zinc-800"><table className={`${adminTable} min-w-[640px]`}><thead><tr><th className={adminTh}>Name</th><th className={adminTh}>Email</th><th className={adminTh}>Created</th><th className={adminTh}>Role</th></tr></thead><tbody>{profiles.map((profile) => <tr className="hover:bg-zinc-900/60" key={profile.user_id}><td className={adminTd}>{profile.full_name || "—"}</td><td className={adminTd}>{profile.email}</td><td className={adminTd}>{new Date(profile.created_at).toLocaleDateString()}</td><td className={adminTd}><select className={adminSelect} disabled={busy} aria-label={`Role for ${profile.email}`} value={profile.role} onChange={(event) => void updateRole(profile, event.target.value as Profile["role"])}><option value="participant">Participant</option><option value="volunteer">Volunteer</option><option value="admin">Admin</option></select></td></tr>)}</tbody></table></div>
   </div></AdminShell>;
 }

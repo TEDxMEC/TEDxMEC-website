@@ -18,7 +18,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function GoogleSignIn({ label = "Continue with Google" }: { label?: string }) {
+export function GoogleSignIn({ label = "Continue with Google", className = "portal-button" }: { label?: string; className?: string }) {
   async function signIn() {
     const { supabaseBrowser } = await import("@/lib/supabase/browser");
     const client = supabaseBrowser();
@@ -29,5 +29,5 @@ export function GoogleSignIn({ label = "Continue with Google" }: { label?: strin
     if (error) window.alert(error.message);
   }
 
-  return <button className="portal-button" type="button" onClick={signIn}>{label}</button>;
+  return <button className={className} type="button" onClick={signIn}>{label}</button>;
 }

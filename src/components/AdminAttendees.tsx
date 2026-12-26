@@ -5,6 +5,7 @@ import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { watchTedxTable } from "@/lib/realtime";
+import { AdminPageTitle, adminButton, adminInput, adminLabel, adminTable, adminTd, adminTh } from "@/components/AdminPrimitives";
 
 type Attendee = { id: string; version: number; name: string; email: string; phone: string | null; status: string; food_pref: string; checked_in_at: string | null; ticket_code: string | null; ticket_type: { label: string } | null };
 
@@ -41,10 +42,10 @@ export default function AdminAttendees() {
   }
 
   const visible = rows.filter((row) => `${row.name} ${row.email} ${row.ticket_type?.label ?? ""}`.toLowerCase().includes(query.toLowerCase()));
-  return <AdminShell adminOnly={false}><div className="admin-inner">
-    <div className="admin-toolbar"><h2>Attendees</h2><button className="portal-button" onClick={() => void refresh()}>Refresh</button></div>
-    <label className="admin-search">Search<input value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-    {message && <p role="status">{message}</p>}
-    <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Name</th><th>Email</th><th>Contact</th><th>Ticket</th><th>Food</th><th>Status</th><th>Check-in</th>{role === "admin" && <th>Action</th>}</tr></thead><tbody>{visible.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.email}</td><td>{row.phone ?? "—"}</td><td>{row.ticket_type?.label ?? "—"}</td><td>{row.food_pref}</td><td>{row.status}</td><td>{row.checked_in_at ? new Date(row.checked_in_at).toLocaleString() : "Not checked in"}</td>{role === "admin" && <td>{row.checked_in_at && <button className="portal-inline" onClick={() => void undo(row)}>Undo check-in</button>}</td>}</tr>)}</tbody></table></div>
+  return <AdminShell adminOnly={false}><div className="space-y-5">
+    <AdminPageTitle title="Attendees" action={<button className={adminButton} onClick={() => void refresh()}>Refresh</button>} />
+    <label className={`${adminLabel} max-w-sm`}>Search<input className={adminInput} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+    {message && <p className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-400" role="status">{message}</p>}
+    <div className="overflow-x-auto rounded-md border border-zinc-800"><table className={`${adminTable} min-w-[850px]`}><thead><tr>{["Name", "Email", "Contact", "Ticket", "Food", "Status", "Check-in", ...(role === "admin" ? ["Action"] : [])].map((heading) => <th className={adminTh} key={heading}>{heading}</th>)}</tr></thead><tbody>{visible.map((row) => <tr className="hover:bg-zinc-900/60" key={row.id}><td className={adminTd}>{row.name}</td><td className={adminTd}>{row.email}</td><td className={adminTd}>{row.phone ?? "—"}</td><td className={adminTd}>{row.ticket_type?.label ?? "—"}</td><td className={adminTd}>{row.food_pref}</td><td className={`${adminTd} capitalize`}>{row.status.replaceAll("_", " ")}</td><td className={adminTd}>{row.checked_in_at ? new Date(row.checked_in_at).toLocaleString() : "Not checked in"}</td>{role === "admin" && <td className={adminTd}>{row.checked_in_at && <button className="text-xs font-medium text-rose-300 hover:text-rose-200" onClick={() => void undo(row)}>Undo check-in</button>}</td>}</tr>)}</tbody></table></div>
   </div></AdminShell>;
 }

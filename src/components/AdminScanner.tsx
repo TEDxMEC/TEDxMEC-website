@@ -4,6 +4,7 @@ import { BrowserQRCodeReader } from "@zxing/browser";
 import { useEffect, useRef, useState } from "react";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
+import { AdminPageTitle, adminButton, adminCard, adminInput, adminLabel, adminSecondaryButton } from "@/components/AdminPrimitives";
 
 export default function AdminScanner() {
   const video = useRef<HTMLVideoElement>(null);
@@ -42,11 +43,11 @@ export default function AdminScanner() {
     else setMessage(`Checked in: ${data?.[0]?.attendee_name ?? "pass accepted"}`);
   }
 
-  return <AdminShell adminOnly={false}><div className="admin-inner">
-    <div className="admin-toolbar"><h2>Pass scanner</h2><button className="portal-button" onClick={() => setActive(!active)}>{active ? "Stop camera" : "Start camera"}</button></div>
-    <p className="portal-note">The database validates staff role, ticket status and single-use check-in. Camera access depends on HTTPS and device permission.</p>
-    <video ref={video} className="scanner-video" muted playsInline />
-    <form className="portal-card scanner-manual" onSubmit={(event) => { event.preventDefault(); void checkIn(code); }}><label className="portal-label">Pass code<input value={code} onChange={(event) => setCode(event.target.value)} /></label><button className="portal-button">Check in</button></form>
-    <p role="status" className="portal-message">{message}</p>
+  return <AdminShell adminOnly={false}><div className="space-y-5">
+    <AdminPageTitle title="Pass scanner" action={<button className={active ? adminSecondaryButton : adminButton} onClick={() => setActive(!active)}>{active ? "Stop camera" : "Start camera"}</button>} />
+    <p className="text-xs text-zinc-500">The database validates staff role, ticket status and single-use check-in. Camera access depends on HTTPS and device permission.</p>
+    <video ref={video} className="mx-auto block max-h-[56vh] w-full max-w-3xl rounded-md border border-zinc-800 bg-black object-cover" muted playsInline />
+    <form className={`${adminCard} flex flex-col gap-3 sm:flex-row sm:items-end`} onSubmit={(event) => { event.preventDefault(); void checkIn(code); }}><label className={`${adminLabel} flex-1`}>Pass code<input className={adminInput} value={code} onChange={(event) => setCode(event.target.value)} /></label><button className={adminButton}>Check in</button></form>
+    <p role="status" className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-400">{message}</p>
   </div></AdminShell>;
 }
