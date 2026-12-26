@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import AdminShell from "@/components/AdminShell";
 import { compressUpload, openPhase, type SalePhase, type TicketType } from "@/lib/registration";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
+import { watchTedxTable } from "@/lib/realtime";
 
 type Registration = {
   id: string;
@@ -75,7 +76,8 @@ export default function AdminSheet() {
       if (active) await refresh();
     }
     void load();
-    return () => { active = false; };
+    const stop = watchTedxTable("registrations", refresh);
+    return () => { active = false; stop(); };
   }, []);
 
   const visibleRows = rows.filter((row) => {

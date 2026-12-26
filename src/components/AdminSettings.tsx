@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import AdminShell from "@/components/AdminShell";
 import { compressUpload, type SalePhase, type TicketType } from "@/lib/registration";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
+import { watchTedxTable } from "@/lib/realtime";
 
 type Settings = {
   event_name: string;
@@ -61,7 +62,8 @@ export default function AdminSettings() {
       if (active) await refresh();
     }
     void load();
-    return () => { active = false; };
+    const stops = ["settings", "ticket_types", "sale_phases"].map((table) => watchTedxTable(table, refresh));
+    return () => { active = false; stops.forEach((stop) => stop()); };
   }, []);
 
   async function saveSettings(event: React.FormEvent<HTMLFormElement>) {

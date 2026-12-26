@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { GoogleSignIn, PortalShell } from "@/components/PortalShell";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
+import { watchTedxTable } from "@/lib/realtime";
 
 type Registration = {
   id: string;
@@ -52,8 +53,10 @@ export default function MyTicket() {
     const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
       if (!session?.user) setRows([]);
+      else void load();
     });
-    return () => { alive = false; listener.subscription.unsubscribe(); };
+    const stop = watchTedxTable("registrations", load);
+    return () => { alive = false; listener.subscription.unsubscribe(); stop(); };
   }, []);
 
   async function download(row: Registration) {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
+import { watchTedxTable } from "@/lib/realtime";
 
 type Profile = { user_id: string; email: string; full_name: string; role: "participant" | "volunteer" | "admin"; created_at: string };
 
@@ -23,7 +24,8 @@ export default function AdminUsers() {
       if (active) await refresh();
     }
     void load();
-    return () => { active = false; };
+    const stop = watchTedxTable("profiles", refresh);
+    return () => { active = false; stop(); };
   }, []);
 
   async function updateRole(profile: Profile, role: Profile["role"]) {

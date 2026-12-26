@@ -39,7 +39,7 @@ export default function AdminShell({ children, adminOnly = true }: { children: R
     <p className="portal-kicker">TEDxMEC · Workspace</p>
     <h1>Admin</h1>
     {user && <nav className="admin-nav" aria-label="Admin navigation">
-      <Link href="/admin/">Dashboard</Link><Link href="/admin/sheet/">Registrations</Link><Link href="/admin/settings/">Settings</Link><Link href="/admin/users/">Users</Link>
+      <Link href="/admin/">Dashboard</Link><Link href="/admin/scan/">Scan</Link><Link href="/admin/attendees/">Attendees</Link><Link href="/admin/sheet/">Registrations</Link><Link href="/admin/users/">Users</Link><Link href="/admin/audit/">Audit log</Link><Link href="/admin/settings/">Settings</Link>
       <button className="portal-inline" onClick={() => void supabaseBrowser().auth.signOut()}>Sign out</button>
     </nav>}
     {loading && <p role="status">Checking account access…</p>}

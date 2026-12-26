@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { openPhase, type SalePhase, type TicketType } from "@/lib/registration";
 import { tedxSchema } from "@/lib/supabase/browser";
+import { watchTedxTable } from "@/lib/realtime";
 import { GoogleSignIn, PortalShell } from "@/components/PortalShell";
 
 type SaleConfig = { event_name: string; capacity: number; hold_minutes: number; upi_id: string | null; payee_name: string | null; payment_qr_path: string | null };
@@ -43,7 +44,12 @@ export default function TicketCatalogue() {
       }
     }
     void load();
-    return () => { alive = false; };
+    const interval = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 15000);
+    const stops = ["ticket_types", "sale_phases"].map((table) => watchTedxTable(table, load));
+    const visibility = () => { if (document.visibilityState === "visible") void load(); };
+    window.addEventListener("online", visibility);
+    document.addEventListener("visibilitychange", visibility);
+    return () => { alive = false; window.clearInterval(interval); window.removeEventListener("online", visibility); document.removeEventListener("visibilitychange", visibility); stops.forEach((stop) => stop()); };
   }, []);
 
   const phase = openPhase(phases);
