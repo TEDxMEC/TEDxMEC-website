@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { LuDownload, LuRefreshCw, LuScrollText, LuTable2 } from "react-icons/lu";
+import { LuDownload, LuScrollText, LuTable2 } from "react-icons/lu";
+import { AdminRefresh } from "@/components/AdminRefresh";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
+import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
 import { AdminGrid, exportCsv, type GridColumn } from "@/components/AdminGrid";
 import {
@@ -11,7 +13,6 @@ import {
   AdminDrawer,
   AdminNotice,
   AdminToolbar,
-  adminIconButton,
   adminSecondaryButton,
 } from "@/components/AdminPrimitives";
 
@@ -28,8 +29,11 @@ type AuditRow = {
 };
 
 export default function AdminAudit() {
-  const [rows, setRows] = useState<AuditRow[]>([]);
-  const [message, setMessage] = useState("Loading audit log…");
+  const [rows, setRows] = useState<AuditRow[]>(() =>
+    recall("audit.rows", []),
+  );
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(!isRemembered("audit.rows"));
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [table, setTable] = useState<string | null>(null);
@@ -44,9 +48,10 @@ export default function AdminAudit() {
       )
       .order("at", { ascending: false })
       .limit(500);
+    setLoading(false);
     if (error) setMessage(error.message);
     else {
-      setRows((data ?? []) as AuditRow[]);
+      setRows(remember("audit.rows", (data ?? []) as AuditRow[]));
       setMessage("");
     }
   }
@@ -120,6 +125,8 @@ export default function AdminAudit() {
 
   return (
     <AdminShell
+      loading={loading}
+      onFind={setQuery}
       panel={{
         title: "Audit log",
         items: [null, ...tables].map((name) => ({
@@ -155,13 +162,7 @@ export default function AdminAudit() {
           <LuDownload aria-hidden="true" size={14} />
           {selected.length > 0 ? `Export ${selected.length}` : "Export CSV"}
         </button>
-        <button
-          aria-label="Refresh"
-          className={adminIconButton}
-          onClick={() => void refresh()}
-        >
-          <LuRefreshCw aria-hidden="true" size={14} />
-        </button>
+        <AdminRefresh onRefresh={refresh} />
       </AdminToolbar>
       <AdminNotice>{message}</AdminNotice>
       <AdminGrid

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { LuSearch, LuX } from "react-icons/lu";
+import { useDismiss } from "@/lib/useDismiss";
 
 const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-maroon-line";
@@ -114,26 +115,17 @@ export function AdminDrawer({
   onClose: () => void;
   children: ReactNode;
 }) {
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const popup = useRef<HTMLElement>(null);
+  useDismiss({ open: true, onClose, popup });
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        aria-label="Close panel"
-        className="absolute inset-0 bg-black/50"
-        onClick={onClose}
-        tabIndex={-1}
-      />
+      <div aria-hidden="true" className="absolute inset-0 bg-black/50" />
       <section
         aria-label={title}
         aria-modal="true"
         className="relative flex h-full w-full max-w-[600px] flex-col border-l border-line-strong bg-studio shadow-2xl"
+        ref={popup}
         role="dialog"
       >
         <header className="flex h-12 shrink-0 items-center justify-between border-b border-line px-5">

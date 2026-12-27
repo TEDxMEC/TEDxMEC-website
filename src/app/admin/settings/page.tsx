@@ -14,6 +14,7 @@ import {
   type TicketType,
 } from "@/lib/registration";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
+import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
 import {
   AdminBadge,
@@ -50,10 +51,17 @@ const sections = [
 ];
 
 export default function AdminSettings() {
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const [tickets, setTickets] = useState<EditableTicket[]>([]);
-  const [phases, setPhases] = useState<SalePhase[]>([]);
-  const [message, setMessage] = useState("Loading settings…");
+  const [settings, setSettings] = useState<Settings | null>(() =>
+    recall("settings.general", null),
+  );
+  const [tickets, setTickets] = useState<EditableTicket[]>(() =>
+    recall("settings.tickets", []),
+  );
+  const [phases, setPhases] = useState<SalePhase[]>(() =>
+    recall("settings.phases", []),
+  );
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(!isRemembered("settings.general"));
   const [phaseName, setPhaseName] = useState("");
   const [phaseOpens, setPhaseOpens] = useState<string | null>(null);
   const [phaseCloses, setPhaseCloses] = useState<string | null>(null);
@@ -65,7 +73,7 @@ export default function AdminSettings() {
   const [section, setSection] = useState("General");
   const edited = useRef(false);
 
-  async function refresh() {
+  async function refresh(keepEdits = false) {
     const db = tedxSchema();
     const [settingsResult, typesResult, phasesResult] = await Promise.all([
       db
@@ -84,17 +92,26 @@ export default function AdminSettings() {
         .select("id,name,opens_at,closes_at,max_limit,force_closed")
         .order("opens_at"),
     ]);
+    setLoading(false);
     const error =
       settingsResult.error ?? typesResult.error ?? phasesResult.error;
     if (error) return setMessage(error.message);
-    setSettings(settingsResult.data as Settings);
-    setTickets(
-      (typesResult.data ?? []).map((ticket) => ({
-        ...ticket,
-        fieldsText: JSON.stringify(ticket.fields, null, 2),
-      })) as EditableTicket[],
+    if (keepEdits && edited.current) return;
+    setSettings(
+      remember("settings.general", settingsResult.data as Settings),
     );
-    setPhases((phasesResult.data ?? []) as SalePhase[]);
+    setTickets(
+      remember(
+        "settings.tickets",
+        (typesResult.data ?? []).map((ticket) => ({
+          ...ticket,
+          fieldsText: JSON.stringify(ticket.fields, null, 2),
+        })) as EditableTicket[],
+      ),
+    );
+    setPhases(
+      remember("settings.phases", (phasesResult.data ?? []) as SalePhase[]),
+    );
     edited.current = false;
     setMessage("");
   }
@@ -102,12 +119,12 @@ export default function AdminSettings() {
   useEffect(() => {
     let active = true;
     async function load() {
-      if (active) await refresh();
+      if (active) await refresh(true);
     }
     void load();
     const stops = ["settings", "ticket_types", "sale_phases"].map((table) =>
       watchTedxTable(table, () => {
-        if (!edited.current) void refresh();
+        if (!edited.current) void refresh(true);
       }),
     );
     return () => {
@@ -134,7 +151,10 @@ export default function AdminSettings() {
       })
       .eq("singleton", true);
     setBusy(false);
-    if (!error) edited.current = false;
+    if (!error) {
+      edited.current = false;
+      remember("settings.general", settings);
+    }
     setMessage(error ? error.message : "Settings saved.");
   }
 
@@ -259,6 +279,7 @@ export default function AdminSettings() {
   }
 
   function editSettings(changes: Partial<Settings>) {
+    edited.current = true;
     if (settings) setSettings({ ...settings, ...changes });
   }
 
@@ -291,6 +312,7 @@ export default function AdminSettings() {
 
   return (
     <AdminShell
+      loading={loading}
       panel={{
         title: "Settings",
         items: sections.map((item) => ({

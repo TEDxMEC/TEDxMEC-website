@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   LuHouse,
   LuLogOut,
@@ -19,6 +19,11 @@ import type { User } from "@supabase/supabase-js";
 import { GoogleSignIn } from "@/components/PortalShell";
 import { AdminBadge, adminButton } from "@/components/AdminPrimitives";
 import { openPhase, type SalePhase } from "@/lib/registration";
+import { AdminSearch } from "@/components/AdminSearch";
+import Loader from "@/components/Loader";
+import type { SearchTarget } from "@/lib/adminSearch";
+import { forgetAll } from "@/lib/remember";
+import { useDismiss } from "@/lib/useDismiss";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 
 type Role = "participant" | "volunteer" | "admin";
@@ -92,26 +97,48 @@ const navigation: {
   },
 ];
 
+const remembered: {
+  user: User | null;
+  role: Role | null;
+  eventName: string;
+  salesOpen: boolean | null;
+} = { user: null, role: null, eventName: "TEDxMEC", salesOpen: null };
+
+let pendingTarget: SearchTarget | null = null;
+
 export default function AdminShell({
   children,
   adminOnly = true,
+  loading: pageLoading = false,
+  onFind,
   panel,
 }: {
   children: React.ReactNode;
   adminOnly?: boolean;
+  loading?: boolean;
+  onFind?: (text: string) => void;
   panel?: AdminPanel;
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
-  const [role, setRole] = useState<Role | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(remembered.user);
+  const [role, setRole] = useState<Role | null>(remembered.role);
+  const [loading, setLoading] = useState(!remembered.role);
   const [error, setError] = useState("");
-  const [eventName, setEventName] = useState("TEDxMEC");
-  const [salesOpen, setSalesOpen] = useState<boolean | null>(null);
+  const [eventName, setEventName] = useState(remembered.eventName);
+  const [salesOpen, setSalesOpen] = useState<boolean | null>(
+    remembered.salesOpen,
+  );
   const [searchOpen, setSearchOpen] = useState(false);
-  const [search, setSearch] = useState("");
   const [accountOpen, setAccountOpen] = useState(false);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const accountMenu = useRef<HTMLDivElement>(null);
+  useDismiss({
+    open: accountOpen,
+    onClose: () => setAccountOpen(false),
+    popup: accountMenu,
+    trigger: accountButton,
+  });
 
   useEffect(() => {
     let alive = true;
@@ -121,19 +148,31 @@ export default function AdminShell({
         await client.auth.getSession();
       if (authError) throw authError;
       const current = authData.session?.user ?? null;
-      if (!alive) return;
-      setUser(current);
-      if (!current) {
-        setRole(null);
-        return;
+      if (current?.id !== remembered.user?.id) {
+        if (remembered.user) forgetAll();
+        remembered.role = null;
+        if (alive) {
+          setRole(null);
+          setLoading(Boolean(current));
+        }
       }
+      remembered.user = current;
+      if (alive) setUser(current);
+      if (!current) return;
       const { data, error: profileError } = await tedxSchema()
         .from("profiles")
         .select("role")
         .eq("user_id", current.id)
         .maybeSingle();
       if (profileError) throw profileError;
-      if (alive) setRole((data?.role ?? null) as Role | null);
+      if (remembered.user?.id !== current.id) return;
+      const nextRole = (data?.role ?? null) as Role | null;
+      if (remembered.role && remembered.role !== nextRole) forgetAll();
+      remembered.role = nextRole;
+      if (alive) {
+        setRole(remembered.role);
+        setError("");
+      }
     }
     async function loadSaleState() {
       const [config, phases] = await Promise.all([
@@ -142,27 +181,35 @@ export default function AdminShell({
           .from("sale_phases")
           .select("id,name,opens_at,closes_at,max_limit,force_closed"),
       ]);
-      if (!alive) return;
-      const name = config.data?.[0]?.event_name;
-      if (name) setEventName(name);
+      remembered.eventName =
+        config.data?.[0]?.event_name || remembered.eventName;
       if (!phases.error)
-        setSalesOpen(Boolean(openPhase((phases.data ?? []) as SalePhase[])));
+        remembered.salesOpen = Boolean(
+          openPhase((phases.data ?? []) as SalePhase[]),
+        );
+      if (!alive) return;
+      setEventName(remembered.eventName);
+      setSalesOpen(remembered.salesOpen);
     }
-    void load()
-      .catch((cause: unknown) => {
-        if (alive)
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Account access could not be checked",
-          );
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+    function check() {
+      return load()
+        .catch((cause: unknown) => {
+          if (alive && !remembered.role)
+            setError(
+              cause instanceof Error
+                ? cause.message
+                : "Account access could not be checked",
+            );
+        })
+        .finally(() => {
+          if (alive) setLoading(false);
+        });
+    }
+    void check();
     void loadSaleState().catch(() => undefined);
-    const { data: listener } = client.auth.onAuthStateChange(() => {
-      void load().catch(() => undefined);
+    const { data: listener } = client.auth.onAuthStateChange((event) => {
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
+      window.setTimeout(() => void check(), 0);
     });
     return () => {
       alive = false;
@@ -174,10 +221,8 @@ export default function AdminShell({
     function onKey(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setSearchOpen(true);
-      } else if (event.key === "Escape") {
-        setSearchOpen(false);
         setAccountOpen(false);
+        setSearchOpen((open) => !open);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -185,6 +230,20 @@ export default function AdminShell({
   }, []);
 
   const allowed = role === "admin" || (!adminOnly && role === "volunteer");
+
+  useEffect(() => {
+    const target = pendingTarget;
+    if (!target || !allowed) return;
+    if (pathname.replace(/\/$/, "") !== target.href.replace(/\/$/, "")) return;
+    pendingTarget = null;
+    const item = target.view
+      ? panel?.items.find(({ label }) => label === target.view)
+      : panel?.items[0];
+    if (target.view || target.find) item?.onSelect();
+    if (target.view || target.find) onFind?.(target.find ?? "");
+  });
+
+  const showLoader = loading || (allowed && pageLoading);
   const visibleNavigation = navigation.filter((item) =>
     item.adminOnly
       ? role === "admin"
@@ -193,14 +252,11 @@ export default function AdminShell({
   const isActive = (href: string) =>
     pathname.replace(/\/$/, "") === href.replace(/\/$/, "");
   const current = navigation.find((item) => isActive(item.href));
-  const results = visibleNavigation.filter((item) =>
-    item.label.toLowerCase().includes(search.trim().toLowerCase()),
-  );
 
-  function openPage(href: string) {
+  function openTarget(target: SearchTarget) {
+    pendingTarget = target;
     setSearchOpen(false);
-    setSearch("");
-    router.push(href);
+    if (!isActive(target.href)) router.push(target.href);
   }
 
   return (
@@ -243,7 +299,7 @@ export default function AdminShell({
         {user && (
           <div className="flex shrink-0 items-center gap-2">
             <button
-              aria-label="Search pages"
+              aria-label="Search"
               className="flex h-[30px] items-center gap-2 rounded-full border border-line-strong px-2.5 text-xs text-fg-light outline-none transition-colors hover:border-white/25 hover:bg-hover active:bg-pressed hover:text-fg focus-visible:ring-2 focus-visible:ring-maroon-line"
               onClick={() => setSearchOpen(true)}
             >
@@ -259,11 +315,15 @@ export default function AdminShell({
                 aria-label="Account"
                 className="grid h-[30px] w-[30px] place-items-center rounded-full bg-fg text-xs font-semibold text-studio outline-none transition-colors hover:bg-fg-light active:bg-fg-muted focus-visible:ring-2 focus-visible:ring-maroon-line"
                 onClick={() => setAccountOpen(!accountOpen)}
+                ref={accountButton}
               >
                 {user.email?.slice(0, 1).toUpperCase() ?? "T"}
               </button>
               {accountOpen && (
-                <div className="absolute right-0 top-9 z-50 w-60 rounded-md border border-line-strong bg-raised p-1 shadow-2xl">
+                <div
+                  className="absolute right-0 top-9 z-50 w-60 rounded-md border border-line-strong bg-raised p-1 shadow-2xl"
+                  ref={accountMenu}
+                >
                   <p className="truncate border-b border-line px-2 py-2 text-xs text-fg-light">
                     {user.email}
                   </p>
@@ -339,7 +399,7 @@ export default function AdminShell({
                         size={14}
                       />
                       {item.label}
-                      {item.count !== undefined && (
+                      {item.count !== undefined && !showLoader && (
                         <span className="ml-auto pl-2 text-xs text-fg-muted">
                           {item.count}
                         </span>
@@ -353,10 +413,8 @@ export default function AdminShell({
         )}
 
         <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {loading && (
-            <p className="p-6 text-fg-muted" role="status">
-              Checking account access…
-            </p>
+          {showLoader && (
+            <Loader label={`Loading ${current?.label ?? "Admin"}`} />
           )}
           {error && (
             <p
@@ -382,7 +440,7 @@ export default function AdminShell({
               Your account does not have access to this page.
             </p>
           )}
-          {!loading && allowed && children}
+          {!showLoader && allowed && children}
         </section>
       </div>
 
@@ -410,57 +468,12 @@ export default function AdminShell({
       )}
 
       {searchOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[15vh]">
-          <button
-            aria-label="Close search"
-            className="absolute inset-0 bg-black/60"
-            onClick={() => setSearchOpen(false)}
-            tabIndex={-1}
-          />
-          <form
-            aria-label="Search pages"
-            className="relative w-full max-w-lg overflow-hidden rounded-lg border border-line-strong bg-surface shadow-2xl"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (results[0]) openPage(results[0].href);
-            }}
-            role="dialog"
-          >
-            <label className="flex h-12 items-center gap-3 border-b border-line px-4 text-fg-muted">
-              <LuSearch aria-hidden="true" size={16} />
-              <span className="sr-only">Search pages</span>
-              <input
-                autoFocus
-                className="w-full text-sm text-fg outline-none placeholder:text-fg-muted"
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Go to a page…"
-                value={search}
-              />
-            </label>
-            <ul className="max-h-80 overflow-y-auto p-2">
-              {results.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <li key={item.href}>
-                    <button
-                      className="flex h-9 w-full items-center gap-3 rounded-md px-3 text-left text-fg-light outline-none hover:bg-hover active:bg-pressed hover:text-fg focus-visible:bg-raised"
-                      onClick={() => openPage(item.href)}
-                      type="button"
-                    >
-                      <Icon aria-hidden="true" size={16} strokeWidth={1.5} />
-                      {item.label}
-                    </button>
-                  </li>
-                );
-              })}
-              {results.length === 0 && (
-                <li className="px-3 py-6 text-center text-fg-muted">
-                  No pages found
-                </li>
-              )}
-            </ul>
-          </form>
-        </div>
+        <AdminSearch
+          admin={role === "admin"}
+          onClose={() => setSearchOpen(false)}
+          onOpen={openTarget}
+          pages={visibleNavigation}
+        />
       )}
     </main>
   );

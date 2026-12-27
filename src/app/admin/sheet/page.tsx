@@ -8,15 +8,16 @@ import {
   LuDownload,
   LuPlus,
   LuReceipt,
-  LuRefreshCw,
   LuTable2,
   LuTicket,
   LuTrash2,
   LuTriangleAlert,
 } from "react-icons/lu";
 import type { IconType } from "react-icons";
+import { AdminRefresh } from "@/components/AdminRefresh";
 import AdminShell from "@/components/AdminShell";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
+import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
 import { columnsFor, type CustomColumn } from "@/lib/customColumns";
 import { AdminColumns } from "@/components/AdminColumns";
@@ -35,7 +36,6 @@ import {
   AdminToolbar,
   adminButton,
   adminDangerButton,
-  adminIconButton,
   adminInput,
   adminSecondaryButton,
   type BadgeTone,
@@ -86,11 +86,16 @@ function matchesView(row: Registration, view: string) {
 }
 
 export default function AdminSheet() {
-  const [rows, setRows] = useState<Registration[]>([]);
-  const [columns, setColumns] = useState<CustomColumn[]>([]);
+  const [rows, setRows] = useState<Registration[]>(() =>
+    recall("registrations.rows", []),
+  );
+  const [columns, setColumns] = useState<CustomColumn[]>(() =>
+    recall("registrations.columns", []),
+  );
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
-  const [message, setMessage] = useState("Loading registrations…");
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(!isRemembered("registrations.rows"));
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -114,13 +119,22 @@ export default function AdminSheet() {
           .eq("singleton", true)
           .single(),
       ]);
+    setLoading(false);
     const error =
       rowsResult.error ??
       settingsResult.error;
     if (error) return setMessage(error.message);
-    setRows((rowsResult.data ?? []) as unknown as Registration[]);
+    setRows(
+      remember(
+        "registrations.rows",
+        (rowsResult.data ?? []) as unknown as Registration[],
+      ),
+    );
     setColumns(
-      columnsFor(settingsResult.data?.custom_columns, "registrations"),
+      remember(
+        "registrations.columns",
+        columnsFor(settingsResult.data?.custom_columns, "registrations"),
+      ),
     );
     setMessage("");
   }
@@ -319,6 +333,8 @@ export default function AdminSheet() {
 
   return (
     <AdminShell
+      loading={loading}
+      onFind={setQuery}
       panel={{
         title: "Registrations",
         items: views.map((view) => ({
@@ -359,13 +375,7 @@ export default function AdminSheet() {
           <LuDownload aria-hidden="true" size={14} />
           {selected.length > 0 ? `Export ${selected.length}` : "Export CSV"}
         </button>
-        <button
-          aria-label="Refresh"
-          className={adminIconButton}
-          onClick={() => void refresh()}
-        >
-          <LuRefreshCw aria-hidden="true" size={14} />
-        </button>
+        <AdminRefresh onRefresh={refresh} />
         <button className={adminButton} onClick={() => setShowAdd(true)}>
           <LuPlus aria-hidden="true" size={14} />
           Add row

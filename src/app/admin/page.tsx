@@ -6,20 +6,20 @@ import {
   LuChartNoAxesColumn,
   LuCircleCheck,
   LuReceipt,
-  LuRefreshCw,
   LuSalad,
   LuTicket,
   LuTriangleAlert,
 } from "react-icons/lu";
 import type { IconType } from "react-icons";
+import { AdminRefresh } from "@/components/AdminRefresh";
 import AdminShell from "@/components/AdminShell";
 import {
   AdminNotice,
   adminCard,
-  adminIconButton,
   adminMono,
 } from "@/components/AdminPrimitives";
 import { tedxSchema } from "@/lib/supabase/browser";
+import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
 
 type Row = {
@@ -109,11 +109,18 @@ function ChartCard({ title, bars }: { title: string; bars: Bar[] }) {
 }
 
 export default function AdminHome() {
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [seatsLeft, setSeatsLeft] = useState(0);
-  const [eventName, setEventName] = useState("TEDxMEC");
-  const [capacity, setCapacity] = useState<number | null>(null);
-  const [message, setMessage] = useState("Loading dashboard…");
+  const [rows, setRows] = useState<Row[] | null>(() =>
+    recall("dashboard.rows", null),
+  );
+  const [seatsLeft, setSeatsLeft] = useState(() => recall("dashboard.seats", 0));
+  const [eventName, setEventName] = useState(() =>
+    recall("dashboard.event", "TEDxMEC"),
+  );
+  const [capacity, setCapacity] = useState<number | null>(() =>
+    recall("dashboard.capacity", null),
+  );
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(!isRemembered("dashboard.rows"));
 
   async function refresh() {
     const db = tedxSchema();
@@ -124,12 +131,17 @@ export default function AdminHome() {
       db.rpc("seats_left"),
       db.rpc("public_sale_config"),
     ]);
+    setLoading(false);
     const error = registrations.error ?? seats.error ?? config.error;
     if (error) return setMessage(error.message);
-    setRows((registrations.data ?? []) as Row[]);
-    setSeatsLeft(Number(seats.data ?? 0));
-    setEventName(config.data?.[0]?.event_name ?? "TEDxMEC");
-    setCapacity(config.data?.[0]?.capacity ?? null);
+    setRows(remember("dashboard.rows", (registrations.data ?? []) as Row[]));
+    setSeatsLeft(remember("dashboard.seats", Number(seats.data ?? 0)));
+    setEventName(
+      remember("dashboard.event", config.data?.[0]?.event_name ?? "TEDxMEC"),
+    );
+    setCapacity(
+      remember("dashboard.capacity", config.data?.[0]?.capacity ?? null),
+    );
     setMessage("");
   }
 
@@ -159,7 +171,7 @@ export default function AdminHome() {
       : Math.min(100, Math.max(0, ((capacity - seatsLeft) / capacity) * 100));
 
   return (
-    <AdminShell adminOnly={false}>
+    <AdminShell adminOnly={false} loading={loading}>
       <AdminNotice>{message}</AdminNotice>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {rows && (
@@ -239,13 +251,7 @@ export default function AdminHome() {
                 {rows.length}{" "}
                 <span className="text-fg-light">total registrations</span>
               </h2>
-              <button
-                aria-label="Refresh"
-                className={adminIconButton}
-                onClick={() => void refresh()}
-              >
-                <LuRefreshCw aria-hidden="true" size={14} />
-              </button>
+              <AdminRefresh onRefresh={refresh} />
             </div>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               <ChartCard

@@ -9,6 +9,7 @@ import {
   adminInput,
   adminSecondaryButton,
 } from "@/components/AdminPrimitives";
+import { useDismiss } from "@/lib/useDismiss";
 
 const step = 5;
 const panelWidth = 288;
@@ -60,6 +61,13 @@ export function AdminDatePicker({
   const [month, setMonth] = useState(() => new Date(2026, 0, 1));
   const chosen = value ? new Date(value) : null;
 
+  useDismiss({
+    open: open !== null,
+    onClose: () => setOpen(null),
+    popup: panel,
+    trigger,
+  });
+
   useEffect(() => {
     if (!open) return;
     function close(event: Event) {
@@ -68,22 +76,12 @@ export function AdminDatePicker({
         return;
       setOpen(null);
     }
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      setOpen(null);
-      trigger.current?.focus();
-    }
     const onResize = () => setOpen(null);
-    document.addEventListener("pointerdown", close);
     document.addEventListener("scroll", close, true);
     window.addEventListener("resize", onResize);
-    document.addEventListener("keydown", onKey, true);
     return () => {
-      document.removeEventListener("pointerdown", close);
       document.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", onResize);
-      document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 

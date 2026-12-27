@@ -1,1 +1,198 @@
+@layer theme, base, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 @import "./coming-soon.css";
+
+@custom-variant hover {
+  @media (any-hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
+@theme {
+  --color-studio: #141414;
+  --color-surface: #181a1a;
+  --color-raised: #1f2121;
+  --color-overlay: #262827;
+  --color-hover: #303433;
+  --color-pressed: #0c0d0d;
+  --color-maroon-pressed: #570b1b;
+  --color-line: rgb(242 242 242 / 0.07);
+  --color-line-strong: rgb(240 240 240 / 0.13);
+  --color-fg: #edefee;
+  --color-fg-light: #bcbdbc;
+  --color-fg-muted: #989a99;
+  --color-maroon: #7d1128;
+  --color-maroon-hover: #951833;
+  --color-maroon-line: #a8324a;
+  --color-maroon-text: #f0798f;
+  --color-tedx: #eb0028;
+  --color-amber: #f2af48;
+  --shadow-control: inset 0 0 0 1px rgb(242 242 242 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-primary: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+@theme inline {
+  --font-studio: var(--font-inter), system-ui, "Helvetica Neue", Arial, sans-serif;
+  --font-title: var(--font-manrope), system-ui, "Helvetica Neue", Arial, sans-serif;
+  --font-code: var(--font-source-code), Menlo, monospace;
+}
+
+@layer base {
+  .admin-root,
+  .admin-root * {
+    margin: 0;
+    padding: 0;
+    border: 0 solid var(--color-line);
+  }
+
+  .admin-root button,
+  .admin-root input,
+  .admin-root select,
+  .admin-root textarea {
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    letter-spacing: inherit;
+  }
+
+  .admin-root :is(h1, h2, h3, th, pre, kbd) {
+    font: inherit;
+  }
+
+  .admin-root button { cursor: pointer; }
+  .admin-root button:disabled { cursor: not-allowed; }
+  .admin-root a { color: inherit; text-decoration: none; }
+  .admin-root ul { list-style: none; }
+  .admin-root svg { display: block; flex-shrink: 0; }
+  .admin-root option { color: var(--color-fg); background: var(--color-raised); }
+  .admin-root,
+  .admin-root * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+  }
+
+  .admin-root input[type="checkbox"] {
+    display: block;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    appearance: none;
+    border: 1px solid rgb(240 240 240 / 0.17);
+    border-radius: 4px;
+    background: rgb(255 255 255 / 0.04) center / 12px no-repeat;
+    cursor: pointer;
+  }
+
+  .admin-root input[type="checkbox"]:checked {
+    border-color: var(--color-maroon-line);
+    background-color: var(--color-maroon);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  }
+
+  .admin-root input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--color-maroon-line);
+    outline-offset: 2px;
+  }
+}
+
+.loader { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--color-fg-light); font-size: 14px; pointer-events: none; }
+.admin-root .loader-spinner { width: 28px; height: 28px; border: 2px solid var(--color-line-strong); border-top-color: var(--color-tedx); border-radius: 50%; animation: loader-spin .8s linear infinite; }
+.loader-text { position: relative; white-space: nowrap; }
+.loader-dots { position: absolute; left: 100%; animation: loader-dots 1.6s step-end infinite; }
+@keyframes loader-spin { to { transform: rotate(360deg); } }
+@keyframes loader-dots {
+  0% { clip-path: inset(0 66.6% 0 0); }
+  25% { clip-path: inset(0 33.3% 0 0); }
+  50% { clip-path: inset(0); }
+  75%, 100% { clip-path: inset(0 100% 0 0); }
+}
+
+.portal-page {
+  min-height: 100vh;
+  padding: 0 clamp(20px, 5vw, 76px);
+  color: #f7f4f2;
+  background: #090909;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.portal-header,
+.portal-header nav,
+.portal-footer,
+.portal-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.portal-header {
+  min-height: 88px;
+  border-bottom: 1px solid #292727;
+}
+
+.portal-header nav { gap: 6px; }
+.portal-header nav a {
+  padding: 8px 12px;
+  border-radius: 3px;
+  transition: background-color 150ms;
+}
+.portal-header nav a:hover { background: #2a2222; }
+.portal-header nav a:active { background: #160d0f; }
+.portal-header a,
+.portal-footer a { color: #dedada; text-decoration: none; }
+.portal-header a:hover,
+.portal-footer a:hover { color: #ff4964; }
+
+.portal-brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -1.5px;
+}
+
+.portal-brand b { color: #eb0028; }
+.portal-content { width: min(100%, 1080px); min-height: calc(100vh - 160px); margin: 0 auto; padding: 72px 0 86px; }
+.portal-content h1 { margin: 8px 0 14px; font-size: clamp(38px, 6vw, 66px); letter-spacing: -2.5px; }
+.portal-content h2 { margin: 8px 0 20px; font-size: 30px; }
+.portal-kicker { color: #ff4964; font-size: 12px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
+.portal-lede { color: #bcb7b7; font-size: 17px; }
+.portal-status { gap: 16px; margin: 34px 0 22px; padding: 15px 18px; border: 1px solid #333; color: #d4cece; }
+.ticket-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 18px; margin-top: 22px; }
+.ticket-card,
+.portal-card { padding: 26px; border: 1px solid #343030; background: #111010; }
+.ticket-card ul { min-height: 74px; padding-left: 20px; color: #c8c3c3; line-height: 1.7; }
+.ticket-price { margin: 24px 0; font-size: 24px; font-weight: 700; }
+.portal-note,
+.portal-message { color: #c9c2c2; }
+.portal-error { color: #ff7d8d; }
+.portal-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 11px 18px; border: 1px solid #eb0028; border-radius: 3px; color: white; background: #b90020; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.portal-button:hover:not(:disabled) { background: #eb0028; }
+.portal-button:active:not(:disabled) { background: #7d0016; }
+.portal-button:disabled { opacity: .5; cursor: not-allowed; }
+.portal-signin { margin-top: 40px; padding-top: 24px; border-top: 1px solid #292727; }
+.portal-form { display: grid; gap: 17px; margin-top: 26px; }
+.portal-label { display: grid; gap: 8px; color: #e4dfdf; font-size: 14px; }
+.portal-label input,
+.portal-label select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #4a4545; border-radius: 3px; color: #fff; background: #0b0b0b; font: inherit; }
+.portal-label input[type="file"] { padding: 9px; }
+.portal-check { display: flex; gap: 10px; align-items: center; }
+.portal-inline { margin-left: 8px; padding: 4px 10px; border: 0; border-radius: 3px; color: #ff4964; background: transparent; font: inherit; cursor: pointer; }
+.portal-inline:hover { background: #3a1820; }
+.portal-inline:active { background: #1d0a0f; }
+.payment-qr { display: block; width: min(240px, 100%); height: auto; margin: 18px auto; background: white; }
+.pass-card { margin: 18px 0; }
+.portal-footer { min-height: 72px; gap: 16px; border-top: 1px solid #292727; color: #989292; font-size: 13px; }
+
+@media (max-width: 520px) {
+  .portal-header { min-height: 70px; }
+  .portal-header nav { gap: 2px; font-size: 13px; }
+  .portal-content { padding-top: 50px; }
+  .portal-status { align-items: flex-start; flex-direction: column; }
+  .ticket-card,
+  .portal-card { padding: 20px; }
+  .portal-footer { align-items: flex-start; flex-direction: column; justify-content: center; padding: 15px 0; }
+}

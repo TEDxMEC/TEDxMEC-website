@@ -7,12 +7,13 @@ import {
   LuColumns3,
   LuDownload,
   LuPlus,
-  LuRefreshCw,
   LuUsers,
 } from "react-icons/lu";
+import { AdminRefresh } from "@/components/AdminRefresh";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
 import { columnsFor, type CustomColumn } from "@/lib/customColumns";
 import { AdminColumns } from "@/components/AdminColumns";
@@ -28,7 +29,6 @@ import {
   AdminNotice,
   AdminToolbar,
   adminButton,
-  adminIconButton,
   adminSecondaryButton,
 } from "@/components/AdminPrimitives";
 
@@ -60,17 +60,22 @@ function matchesView(row: Attendee, view: string) {
 }
 
 export default function AdminAttendees() {
-  const [rows, setRows] = useState<Attendee[]>([]);
-  const [role, setRole] = useState("");
+  const [rows, setRows] = useState<Attendee[]>(() =>
+    recall("attendees.rows", []),
+  );
+  const [role, setRole] = useState(() => recall("attendees.role", ""));
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
-  const [customColumns, setCustomColumns] = useState<CustomColumn[]>([]);
+  const [customColumns, setCustomColumns] = useState<CustomColumn[]>(() =>
+    recall("registrations.columns", []),
+  );
   const [showAdd, setShowAdd] = useState(false);
   const [showColumns, setShowColumns] = useState(false);
   const closeAdd = useCallback(() => setShowAdd(false), []);
   const closeColumns = useCallback(() => setShowColumns(false), []);
   const [view, setView] = useState("All attendees");
-  const [message, setMessage] = useState("Loading attendee list…");
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(!isRemembered("attendees.rows"));
 
   async function refresh() {
     const { data: auth } = await supabaseBrowser().auth.getUser();
@@ -80,7 +85,7 @@ export default function AdminAttendees() {
         .select("role")
         .eq("user_id", auth.user.id)
         .maybeSingle();
-      setRole(profile?.role ?? "");
+      setRole(remember("attendees.role", profile?.role ?? ""));
     }
     const [rowsResult, settingsResult] = await Promise.all([
       tedxSchema()
@@ -96,12 +101,21 @@ export default function AdminAttendees() {
         .eq("singleton", true)
         .single(),
     ]);
+    setLoading(false);
     const error = rowsResult.error ?? settingsResult.error;
     if (error) setMessage(error.message);
     else {
-      setRows((rowsResult.data ?? []) as unknown as Attendee[]);
+      setRows(
+        remember(
+          "attendees.rows",
+          (rowsResult.data ?? []) as unknown as Attendee[],
+        ),
+      );
       setCustomColumns(
-        columnsFor(settingsResult.data?.custom_columns, "registrations"),
+        remember(
+          "registrations.columns",
+          columnsFor(settingsResult.data?.custom_columns, "registrations"),
+        ),
       );
       setMessage("");
     }
@@ -240,6 +254,8 @@ export default function AdminAttendees() {
 
   return (
     <AdminShell
+      loading={loading}
+      onFind={setQuery}
       adminOnly={false}
       panel={{
         title: "Attendees",
@@ -285,13 +301,7 @@ export default function AdminAttendees() {
             </button>
           </>
         )}
-        <button
-          aria-label="Refresh"
-          className={adminIconButton}
-          onClick={() => void refresh()}
-        >
-          <LuRefreshCw aria-hidden="true" size={14} />
-        </button>
+        <AdminRefresh onRefresh={refresh} />
         {isAdmin && (
           <button className={adminButton} onClick={() => setShowAdd(true)}>
             <LuPlus aria-hidden="true" size={14} />

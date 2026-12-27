@@ -4,16 +4,20 @@ import { useCallback, useEffect, useState } from "react";
 import {
   LuColumns3,
   LuDownload,
-  LuRefreshCw,
+  LuPlus,
   LuScanLine,
   LuShieldCheck,
+  LuTrash2,
   LuUserRound,
   LuUsers,
 } from "react-icons/lu";
+import { AdminRefresh } from "@/components/AdminRefresh";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
+import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
 import { columnsFor, type CustomColumn } from "@/lib/customColumns";
+import { AdminAddUser } from "@/components/AdminAddUser";
 import { AdminColumns } from "@/components/AdminColumns";
 import {
   AdminGrid,
@@ -22,8 +26,10 @@ import {
   type GridColumn,
 } from "@/components/AdminGrid";
 import {
+  AdminBadge,
   AdminNotice,
   AdminToolbar,
+  adminButton,
   adminIconButton,
   adminSecondaryButton,
 } from "@/components/AdminPrimitives";
@@ -35,7 +41,10 @@ type Profile = {
   role: "participant" | "volunteer" | "admin";
   created_at: string;
   custom?: Record<string, unknown>;
+  inviteId?: string;
 };
+
+type Invite = Omit<Profile, "user_id" | "inviteId"> & { id: string };
 
 const views: {
   label: string;
@@ -49,31 +58,59 @@ const views: {
 ];
 
 export default function AdminUsers() {
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [message, setMessage] = useState("Loading users…");
+  const [profiles, setProfiles] = useState<Profile[]>(() =>
+    recall("users.rows", []),
+  );
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(!isRemembered("users.rows"));
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
-  const [customColumns, setCustomColumns] = useState<CustomColumn[]>([]);
+  const [customColumns, setCustomColumns] = useState<CustomColumn[]>(() =>
+    recall("users.columns", []),
+  );
+  const [canAdd, setCanAdd] = useState(() => recall("users.canAdd", false));
+  const [showAdd, setShowAdd] = useState(false);
+  const closeAdd = useCallback(() => setShowAdd(false), []);
   const [showColumns, setShowColumns] = useState(false);
   const closeColumns = useCallback(() => setShowColumns(false), []);
   const [view, setView] = useState<Profile["role"] | null>(null);
 
   async function refresh() {
-    const [profilesResult, settingsResult] = await Promise.all([
+    const [profilesResult, invitesResult, settingsResult] = await Promise.all([
       tedxSchema().from("profiles").select("*").order("created_at"),
+      tedxSchema()
+        .from("user_invites")
+        .select("id,email,full_name,role,custom,created_at")
+        .order("created_at"),
       tedxSchema()
         .from("settings")
         .select("custom_columns")
         .eq("singleton", true)
         .single(),
     ]);
+    setLoading(false);
     const error = profilesResult.error ?? settingsResult.error;
     if (error) setMessage(error.message);
     else {
-      setProfiles((profilesResult.data ?? []) as Profile[]);
+      setProfiles(
+        remember("users.rows", [
+          ...((profilesResult.data ?? []) as Profile[]),
+          ...((invitesResult.data ?? []) as Invite[]).map(
+            ({ id, ...invite }) => ({
+              ...invite,
+              user_id: `invite-${id}`,
+              inviteId: id,
+            }),
+          ),
+        ]),
+      );
+      setCanAdd(remember("users.canAdd", !invitesResult.error));
       setCustomColumns(
-        columnsFor(settingsResult.data?.custom_columns, "profiles"),
+        remember(
+          "users.columns",
+          columnsFor(settingsResult.data?.custom_columns, "profiles"),
+        ),
       );
       setMessage("");
     }
@@ -94,16 +131,33 @@ export default function AdminUsers() {
 
   async function update(row: Profile, changes: Record<string, unknown>) {
     setMessage("Saving…");
-    const { error } = await tedxSchema().rpc("admin_update_profile", {
-      target_user: row.user_id,
-      changes,
-    });
+    const { error } = row.inviteId
+      ? await tedxSchema()
+          .from("user_invites")
+          .update(changes)
+          .eq("id", row.inviteId)
+      : await tedxSchema().rpc("admin_update_profile", {
+          target_user: row.user_id,
+          changes,
+        });
     if (!error) await refresh();
     setMessage(error ? error.message : "User updated.");
   }
 
+  async function removeInvite(row: Profile) {
+    if (!window.confirm(`Remove ${row.email}? They have not signed in yet.`))
+      return;
+    const { error } = await tedxSchema()
+      .from("user_invites")
+      .delete()
+      .eq("id", row.inviteId);
+    if (!error) await refresh();
+    setMessage(error ? error.message : "User removed.");
+  }
+
   async function updateRole(profile: Profile, role: Profile["role"]) {
     if (!window.confirm(`Change ${profile.email} to ${role}?`)) return;
+    if (profile.inviteId) return update(profile, { role });
     setBusy(true);
     const { error } = await tedxSchema().rpc("set_profile_role", {
       target_user: profile.user_id,
@@ -157,11 +211,33 @@ export default function AdminUsers() {
           }
           value={row.role}
         >
-          <option value="participant">Participant</option>
+          {!row.inviteId && <option value="participant">Participant</option>}
           <option value="volunteer">Volunteer</option>
           <option value="admin">Admin</option>
         </select>
       ),
+    },
+    {
+      key: "status",
+      label: "status",
+      type: "enum",
+      width: 200,
+      value: (row) => (row.inviteId ? "not signed in" : "active"),
+      cell: (row) =>
+        row.inviteId ? (
+          <span className="flex items-center justify-between gap-2">
+            <AdminBadge tone="warning">Not signed in</AdminBadge>
+            <button
+              aria-label={`Remove ${row.email}`}
+              className={adminIconButton}
+              onClick={() => void removeInvite(row)}
+            >
+              <LuTrash2 aria-hidden="true" size={14} />
+            </button>
+          </span>
+        ) : (
+          <AdminBadge>Active</AdminBadge>
+        ),
     },
     {
       key: "created",
@@ -178,6 +254,8 @@ export default function AdminUsers() {
 
   return (
     <AdminShell
+      loading={loading}
+      onFind={setQuery}
       panel={{
         title: "Users",
         items: views.map((item) => ({
@@ -223,13 +301,13 @@ export default function AdminUsers() {
           <LuDownload aria-hidden="true" size={14} />
           {selected.length > 0 ? `Export ${selected.length}` : "Export CSV"}
         </button>
-        <button
-          aria-label="Refresh"
-          className={adminIconButton}
-          onClick={() => void refresh()}
-        >
-          <LuRefreshCw aria-hidden="true" size={14} />
-        </button>
+        <AdminRefresh onRefresh={refresh} />
+        {canAdd && (
+          <button className={adminButton} onClick={() => setShowAdd(true)}>
+            <LuPlus aria-hidden="true" size={14} />
+            Add row
+          </button>
+        )}
       </AdminToolbar>
       <AdminNotice>{message}</AdminNotice>
       <AdminGrid
@@ -241,6 +319,7 @@ export default function AdminUsers() {
         rows={visible}
         selected={selected}
       />
+      {showAdd && <AdminAddUser onAdded={refresh} onClose={closeAdd} />}
       {showColumns && (
         <AdminColumns
           columns={customColumns}

@@ -31,6 +31,7 @@ export function AdminWalkIn({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [details, setDetails] = useState<Record<string, string>>({});
+  const [amount, setAmount] = useState("");
   const [idCard, setIdCard] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -64,8 +65,7 @@ export function AdminWalkIn({
 
   async function addWalkIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedType || !phase)
-      return setMessage("Choose an active ticket type and open phase.");
+    if (!selectedType) return setMessage("Choose a ticket type.");
     setBusy(true);
     let idCardPath: string | null = null;
     if (selectedType.needs_id_card) {
@@ -94,26 +94,24 @@ export function AdminWalkIn({
       }
     }
     const result = await tedxSchema().rpc(
-      "admin_create_registration_with_id_card",
+      "admin_add_registration",
       {
         attendee_name: name,
         attendee_email: email,
         attendee_phone: phone || null,
         ticket_type: selectedType.id,
-        sale_phase: phase.id,
+        attendee_amount: Number(amount),
         attendee_details: Object.fromEntries(
-          Object.entries(details).map(([key, value]) => [
-            key,
-            selectedType.fields.find((field) => field.key === key)?.type ===
-            "year"
-              ? Number(value)
-              : value,
-          ]),
+          Object.entries(details)
+            .filter(([, value]) => value.trim() !== "")
+            .map(([key, value]) => [
+              key,
+              selectedType.fields.find((field) => field.key === key)?.type ===
+              "year"
+                ? Number(value)
+                : value,
+            ]),
         ),
-        attendee_custom: {},
-        attendee_food_pref: "Not selected",
-        attendee_fasting: false,
-        payment_utr: null,
         attendee_id_card_path: idCardPath,
       },
     );
@@ -124,14 +122,18 @@ export function AdminWalkIn({
   }
 
   return (
-    <AdminDrawer onClose={onClose} title="Add walk-in registration">
+    <AdminDrawer onClose={onClose} title="Add registration">
       <form className="flex flex-1 flex-col" onSubmit={addWalkIn}>
         <AdminNotice>{message}</AdminNotice>
         <AdminRow label="Ticket type">
           <select
             className={adminInput}
             onChange={(event) => {
+              const next = types.find(
+                (ticket) => ticket.id === event.target.value,
+              );
               setTicketId(event.target.value);
+              setAmount(String((phase && next?.prices[phase.id]) ?? ""));
               setDetails({});
               setIdCard(null);
             }}
@@ -170,6 +172,18 @@ export function AdminWalkIn({
                 className={adminInput}
                 onChange={(event) => setPhone(event.target.value)}
                 value={phone}
+              />
+            </AdminRow>
+            <AdminRow hint="Use 0 for free entry" label="Amount (₹)">
+              <input
+                className={adminInput}
+                max={1000000}
+                min={0}
+                onChange={(event) => setAmount(event.target.value)}
+                required
+                step="0.01"
+                type="number"
+                value={amount}
               />
             </AdminRow>
             {selectedType.fields.map((field) => (
@@ -230,18 +244,11 @@ export function AdminWalkIn({
         )}
         <footer className="mt-auto flex items-center justify-between gap-3 border-t border-line px-5 py-3">
           <span className="text-xs text-fg-muted">
-            {phase
-              ? `Open phase: ${phase.name}${selectedType?.prices[phase.id] === undefined ? " · no price set" : ` · ₹${Number(selectedType.prices[phase.id]).toFixed(2)}`}`
-              : "No sale phase is open."}
+            Works even when sales are closed. Uses one seat.
           </span>
           <button
             className={adminButton}
-            disabled={
-              busy ||
-              !selectedType ||
-              !phase ||
-              selectedType.prices[phase.id] === undefined
-            }
+            disabled={busy || !selectedType}
           >
             {busy ? "Adding…" : "Add registration"}
           </button>
