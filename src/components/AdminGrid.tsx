@@ -12,11 +12,11 @@ import {
   CellStyleModule,
   ClientSideRowModelModule,
   ColumnApiModule,
+  CustomEditorModule,
   ModuleRegistry,
   PaginationModule,
   RenderApiModule,
   RowSelectionModule,
-  SelectEditorModule,
   TextEditorModule,
   themeQuartz,
   type ColDef,
@@ -24,21 +24,23 @@ import {
 } from "ag-grid-community";
 import {
   AgGridReact,
+  type CustomCellEditorProps,
   type CustomCellRendererProps,
   type CustomInnerHeaderProps,
 } from "ag-grid-react";
 import { LuArrowLeft, LuArrowRight } from "react-icons/lu";
 import { adminIconButton } from "@/components/AdminPrimitives";
+import { Dropdown } from "@/components/Dropdown";
 import type { CustomColumn } from "@/lib/customColumns";
 
 ModuleRegistry.registerModules([
   CellStyleModule,
   ClientSideRowModelModule,
   ColumnApiModule,
+  CustomEditorModule,
   PaginationModule,
   RenderApiModule,
   RowSelectionModule,
-  SelectEditorModule,
   TextEditorModule,
 ]);
 
@@ -151,6 +153,26 @@ function Header({ displayName, type }: CustomInnerHeaderProps & { type?: string 
   );
 }
 
+function OptionEditor({
+  label,
+  options,
+  value,
+  onValueChange,
+  stopEditing,
+}: CustomCellEditorProps & { label: string; options: string[] }) {
+  return (
+    <Dropdown
+      className="h-[33px] px-2 outline-none"
+      label={label}
+      onChange={onValueChange}
+      onClose={() => stopEditing()}
+      options={options.map((option) => ({ value: option, label: option }))}
+      startOpen
+      value={value}
+    />
+  );
+}
+
 function Cell<Row>({
   colDef,
   context,
@@ -237,8 +259,11 @@ export function AdminGrid<Row>({
         lockPosition: index === 0 ? "left" : undefined,
         pinned: index === 0 && wide ? "left" : null,
         editable: column.editable,
-        cellEditor: column.options ? "agSelectCellEditor" : "agTextCellEditor",
-        cellEditorParams: column.options && { values: column.options },
+        cellEditor: column.options ? OptionEditor : "agTextCellEditor",
+        cellEditorParams: column.options && {
+          label: column.label,
+          options: column.options,
+        },
         cellRenderer: Cell,
         headerComponentParams: {
           innerHeaderComponent: Header,
@@ -301,6 +326,10 @@ export function AdminGrid<Row>({
                   ),
             resizable: true,
             sortable: true,
+            suppressKeyboardEvent: ({ event }) =>
+              event.key !== "Tab" &&
+              event.target instanceof Element &&
+              event.target.closest(".dropdown") !== null,
           }}
           getRowId={({ data }) => rowId(data)}
           maintainColumnOrder

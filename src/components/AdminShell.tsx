@@ -16,6 +16,7 @@ import {
 } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import type { User } from "@supabase/supabase-js";
+import { toast } from "@/lib/toast";
 import { GoogleSignIn } from "@/components/PortalShell";
 import { AdminBadge, adminButton } from "@/components/AdminPrimitives";
 import { openPhase, type SalePhase } from "@/lib/registration";
@@ -243,6 +244,11 @@ export default function AdminShell({
     if (target.view || target.find) onFind?.(target.find ?? "");
   });
 
+  async function signOut() {
+    const { error: failed } = await supabaseBrowser().auth.signOut();
+    toast.result(failed, "Signed out", "Sign out failed");
+  }
+
   const showLoader = loading || (allowed && pageLoading);
   const visibleNavigation = navigation.filter((item) =>
     item.adminOnly
@@ -329,7 +335,7 @@ export default function AdminShell({
                   </p>
                   <button
                     className="mt-1 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors hover:bg-hover active:bg-pressed"
-                    onClick={() => void supabaseBrowser().auth.signOut()}
+                    onClick={() => void signOut()}
                   >
                     <LuLogOut aria-hidden="true" size={14} />
                     Sign out

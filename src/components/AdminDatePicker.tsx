@@ -9,6 +9,7 @@ import {
   adminInput,
   adminSecondaryButton,
 } from "@/components/AdminPrimitives";
+import { Dropdown } from "@/components/Dropdown";
 import { useDismiss } from "@/lib/useDismiss";
 
 const step = 5;
@@ -74,6 +75,7 @@ export function AdminDatePicker({
       const target = event.target as Node;
       if (panel.current?.contains(target) || trigger.current?.contains(target))
         return;
+      if (target instanceof Element && target.closest(".dropdown-list")) return;
       setOpen(null);
     }
     const onResize = () => setOpen(null);
@@ -249,62 +251,41 @@ export function AdminDatePicker({
               })}
             </div>
             <div className="mt-2 grid grid-cols-3 gap-2 border-t border-line pt-3">
-              <select
-                aria-label="Hour"
+              <Dropdown
                 className={adminInput}
                 disabled={!chosen}
-                onChange={(event) =>
-                  choose(atTime(Number(event.target.value), minute))
-                }
+                label="Hour"
+                onChange={(item) => choose(atTime(item, minute))}
+                options={Array.from({ length: 12 }, (_, index) => ({
+                  value: half + index,
+                  label: String(index || 12),
+                  disabled: isPast(atTime(half + index, 59)),
+                }))}
                 value={hour}
-              >
-                {Array.from({ length: 12 }, (_, index) => half + index).map(
-                  (item) => (
-                    <option
-                      disabled={isPast(atTime(item, 59))}
-                      key={item}
-                      value={item}
-                    >
-                      {item % 12 || 12}
-                    </option>
-                  ),
-                )}
-              </select>
-              <select
-                aria-label="Minute"
+              />
+              <Dropdown
                 className={adminInput}
                 disabled={!chosen}
-                onChange={(event) =>
-                  choose(atTime(hour, Number(event.target.value)))
-                }
+                label="Minute"
+                onChange={(item) => choose(atTime(hour, item))}
+                options={minutes.map((item) => ({
+                  value: item,
+                  label: String(item).padStart(2, "0"),
+                  disabled: isPast(atTime(hour, item)),
+                }))}
                 value={minute}
-              >
-                {minutes.map((item) => (
-                  <option
-                    disabled={isPast(atTime(hour, item))}
-                    key={item}
-                    value={item}
-                  >
-                    {String(item).padStart(2, "0")}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="AM or PM"
+              />
+              <Dropdown
                 className={adminInput}
                 disabled={!chosen}
-                onChange={(event) =>
-                  choose(
-                    atTime((hour % 12) + Number(event.target.value), minute),
-                  )
-                }
+                label="AM or PM"
+                onChange={(item) => choose(atTime((hour % 12) + item, minute))}
+                options={[
+                  { value: 0, label: "AM", disabled: isPast(atTime(11, 59)) },
+                  { value: 12, label: "PM" },
+                ]}
                 value={half}
-              >
-                <option disabled={isPast(atTime(11, 59))} value={0}>
-                  AM
-                </option>
-                <option value={12}>PM</option>
-              </select>
+              />
             </div>
             <div className="mt-3 flex justify-end gap-2">
               {optional && chosen && (

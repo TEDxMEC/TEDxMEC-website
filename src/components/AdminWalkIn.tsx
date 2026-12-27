@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "@/lib/toast";
+import { Dropdown } from "@/components/Dropdown";
 import {
   AdminDrawer,
   AdminNotice,
@@ -65,13 +67,13 @@ export function AdminWalkIn({
 
   async function addWalkIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedType) return setMessage("Choose a ticket type.");
+    if (!selectedType) return void toast.error("Choose a ticket type");
     setBusy(true);
     let idCardPath: string | null = null;
     if (selectedType.needs_id_card) {
       if (!idCard) {
         setBusy(false);
-        return setMessage("This ticket type requires an ID card image.");
+        return void toast.error("This ticket type needs an ID card image");
       }
       try {
         const { data, error } = await supabaseBrowser().auth.getUser();
@@ -88,9 +90,9 @@ export function AdminWalkIn({
         if (uploadResult.error) throw uploadResult.error;
       } catch (cause) {
         setBusy(false);
-        return setMessage(
-          cause instanceof Error ? cause.message : "ID card upload failed",
-        );
+        return void toast.error("ID card upload failed", {
+          description: cause instanceof Error ? cause.message : undefined,
+        });
       }
     }
     const result = await tedxSchema().rpc(
@@ -116,7 +118,12 @@ export function AdminWalkIn({
       },
     );
     setBusy(false);
-    if (result.error) return setMessage(result.error.message);
+    toast.result(
+      result.error,
+      "Registration added",
+      "Registration not added",
+    );
+    if (result.error) return;
     await onAdded();
     onClose();
   }
@@ -126,27 +133,23 @@ export function AdminWalkIn({
       <form className="flex flex-1 flex-col" onSubmit={addWalkIn}>
         <AdminNotice>{message}</AdminNotice>
         <AdminRow label="Ticket type">
-          <select
+          <Dropdown
             className={adminInput}
-            onChange={(event) => {
-              const next = types.find(
-                (ticket) => ticket.id === event.target.value,
-              );
-              setTicketId(event.target.value);
+            label="Ticket type"
+            onChange={(id) => {
+              const next = types.find((ticket) => ticket.id === id);
+              setTicketId(id);
               setAmount(String((phase && next?.prices[phase.id]) ?? ""));
               setDetails({});
               setIdCard(null);
             }}
+            options={types.map((item) => ({
+              value: item.id,
+              label: item.label,
+            }))}
             required
             value={ticketId}
-          >
-            <option value="">Choose</option>
-            {types.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
+          />
         </AdminRow>
         {selectedType && (
           <>
@@ -193,22 +196,24 @@ export function AdminWalkIn({
                 label={field.label}
               >
                 {field.type === "select" ? (
-                  <select
+                  <Dropdown
                     className={adminInput}
-                    onChange={(event) =>
-                      setDetails({
-                        ...details,
-                        [field.key]: event.target.value,
-                      })
+                    label={field.label}
+                    onChange={(option) =>
+                      setDetails({ ...details, [field.key]: option })
                     }
+                    options={[
+                      ...(field.required
+                        ? []
+                        : [{ value: "", label: "Choose" }]),
+                      ...(field.options ?? []).map((option) => ({
+                        value: option,
+                        label: option,
+                      })),
+                    ]}
                     required={field.required}
                     value={details[field.key] ?? ""}
-                  >
-                    <option value="">Choose</option>
-                    {field.options?.map((option) => (
-                      <option key={option}>{option}</option>
-                    ))}
-                  </select>
+                  />
                 ) : (
                   <input
                     className={adminInput}

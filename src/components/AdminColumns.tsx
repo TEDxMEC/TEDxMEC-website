@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "@/lib/toast";
 import {
   AdminDrawer,
-  AdminNotice,
   AdminRow,
   adminButton,
   adminDangerButton,
@@ -28,7 +28,6 @@ export function AdminColumns({
   onChange: () => Promise<void>;
 }) {
   const [label, setLabel] = useState("");
-  const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function save(action: () => Promise<void>, done: string) {
@@ -37,11 +36,11 @@ export function AdminColumns({
       await action();
       await onChange();
       setLabel("");
-      setMessage(done);
+      toast.success(done);
     } catch (cause) {
-      setMessage(
-        cause instanceof Error ? cause.message : "The column was not saved.",
-      );
+      toast.error("Column not saved", {
+        description: cause instanceof Error ? cause.message : undefined,
+      });
     } finally {
       setBusy(false);
     }
@@ -52,18 +51,17 @@ export function AdminColumns({
       return;
     void save(
       () => removeCustomColumn(table, column.key),
-      `${column.label} removed.`,
+      `${column.label} removed`,
     );
   }
 
   return (
     <AdminDrawer onClose={onClose} title="Add column">
-      <AdminNotice>{message}</AdminNotice>
       <form
         className="border-b border-line"
         onSubmit={(event) => {
           event.preventDefault();
-          void save(() => addCustomColumn(table, label), "Column added.");
+          void save(() => addCustomColumn(table, label), "Column added");
         }}
       >
         <AdminRow label="Name">

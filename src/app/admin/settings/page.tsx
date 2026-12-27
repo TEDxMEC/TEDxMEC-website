@@ -6,6 +6,7 @@ import {
   LuSettings,
   LuTicket,
 } from "react-icons/lu";
+import { toast } from "@/lib/toast";
 import AdminShell from "@/components/AdminShell";
 import { AdminDatePicker } from "@/components/AdminDatePicker";
 import {
@@ -155,7 +156,7 @@ export default function AdminSettings() {
       edited.current = false;
       remember("settings.general", settings);
     }
-    setMessage(error ? error.message : "Settings saved.");
+    toast.result(error, "Settings saved", "Settings not saved");
   }
 
   async function uploadQr(file: File | undefined) {
@@ -170,9 +171,13 @@ export default function AdminSettings() {
       if (error) throw error;
       edited.current = true;
       setSettings({ ...settings, payment_qr_path: path });
-      setMessage("Payment QR uploaded. Save settings to publish this path.");
+      toast.success("Payment QR uploaded", {
+        description: "Save settings to publish it.",
+      });
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "QR upload failed");
+      toast.error("QR upload failed", {
+        description: cause instanceof Error ? cause.message : undefined,
+      });
     } finally {
       setBusy(false);
     }
@@ -195,13 +200,14 @@ export default function AdminSettings() {
         })
         .eq("id", ticket.id);
       if (!error) await refresh();
-      setMessage(error ? error.message : "Ticket type saved.");
+      toast.result(error, "Ticket type saved", "Ticket type not saved");
     } catch (cause) {
-      setMessage(
-        cause instanceof Error
-          ? cause.message
-          : "Ticket fields are invalid JSON",
-      );
+      toast.error("Ticket type not saved", {
+        description:
+          cause instanceof Error
+            ? cause.message
+            : "Ticket fields are invalid JSON",
+      });
     }
   }
 
@@ -227,24 +233,27 @@ export default function AdminSettings() {
         setNewNeedsId(false);
         await refresh();
       }
-      setMessage(error ? error.message : "Ticket type added.");
+      toast.result(error, "Ticket type added", "Ticket type not added");
     } catch (cause) {
-      setMessage(
-        cause instanceof Error
-          ? cause.message
-          : "Ticket fields are invalid JSON",
-      );
+      toast.error("Ticket type not saved", {
+        description:
+          cause instanceof Error
+            ? cause.message
+            : "Ticket fields are invalid JSON",
+      });
     }
   }
 
   async function createPhase(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!phaseOpens || !phaseCloses)
-      return setMessage("Pick when the phase opens and closes.");
+      return void toast.error("Pick when the phase opens and closes");
     if (new Date(phaseOpens).getTime() < Date.now() - 60000)
-      return setMessage("The opening time has passed. Pick a later time.");
+      return void toast.error("The opening time has passed", {
+        description: "Pick a later time.",
+      });
     if (new Date(phaseCloses) <= new Date(phaseOpens))
-      return setMessage("The closing time must be after the opening time.");
+      return void toast.error("The closing time must be after the opening time");
     const { error } = await tedxSchema()
       .from("sale_phases")
       .insert({
@@ -259,11 +268,13 @@ export default function AdminSettings() {
       setPhaseCloses(null);
       await refresh();
     }
-    setMessage(
-      error
-        ? error.message
-        : "Sale phase added. Set ticket prices for this phase before opening registration.",
-    );
+    if (error)
+      toast.error("Sale phase not added", { description: error.message });
+    else
+      toast.success("Sale phase added", {
+        description:
+          "Set ticket prices for this phase before opening registration.",
+      });
   }
 
   async function savePhase(phase: SalePhase) {
@@ -275,7 +286,7 @@ export default function AdminSettings() {
       })
       .eq("id", phase.id);
     if (!error) edited.current = false;
-    setMessage(error ? error.message : "Sale phase updated.");
+    toast.result(error, "Sale phase updated", "Sale phase not updated");
   }
 
   function editSettings(changes: Partial<Settings>) {

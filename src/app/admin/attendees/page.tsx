@@ -9,6 +9,7 @@ import {
   LuPlus,
   LuUsers,
 } from "react-icons/lu";
+import { toast } from "@/lib/toast";
 import { AdminRefresh } from "@/components/AdminRefresh";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
@@ -135,14 +136,14 @@ export default function AdminAttendees() {
   }, []);
 
   async function update(row: Attendee, changes: Record<string, unknown>) {
-    setMessage("Saving…");
+    const id = toast.loading("Saving…");
     const { error } = await tedxSchema().rpc("admin_update_registration", {
       registration: row.id,
       expected_version: row.version,
       changes,
     });
     if (!error) await refresh();
-    setMessage(error ? error.message : "Attendee updated.");
+    toast.result(error, "Attendee updated", "Attendee not updated", id);
   }
 
   async function undo(row: Attendee) {
@@ -152,7 +153,7 @@ export default function AdminAttendees() {
       expected_version: row.version,
     });
     if (!error) await refresh();
-    setMessage(error ? error.message : "Check-in undone.");
+    toast.result(error, "Check-in undone", "Check-in not undone");
   }
 
   const visible = rows.filter(

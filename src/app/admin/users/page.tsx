@@ -11,6 +11,8 @@ import {
   LuUserRound,
   LuUsers,
 } from "react-icons/lu";
+import { toast } from "@/lib/toast";
+import { Dropdown } from "@/components/Dropdown";
 import { AdminRefresh } from "@/components/AdminRefresh";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
@@ -130,7 +132,7 @@ export default function AdminUsers() {
   }, []);
 
   async function update(row: Profile, changes: Record<string, unknown>) {
-    setMessage("Saving…");
+    const id = toast.loading("Saving…");
     const { error } = row.inviteId
       ? await tedxSchema()
           .from("user_invites")
@@ -141,7 +143,7 @@ export default function AdminUsers() {
           changes,
         });
     if (!error) await refresh();
-    setMessage(error ? error.message : "User updated.");
+    toast.result(error, "User updated", "User not updated", id);
   }
 
   async function removeInvite(row: Profile) {
@@ -152,7 +154,7 @@ export default function AdminUsers() {
       .delete()
       .eq("id", row.inviteId);
     if (!error) await refresh();
-    setMessage(error ? error.message : "User removed.");
+    toast.result(error, "User removed", "User not removed");
   }
 
   async function updateRole(profile: Profile, role: Profile["role"]) {
@@ -165,7 +167,7 @@ export default function AdminUsers() {
     });
     setBusy(false);
     if (!error) await refresh();
-    setMessage(error ? error.message : "User role updated.");
+    toast.result(error, "User role updated", "Role not changed");
   }
 
   const visible = profiles.filter(
@@ -202,19 +204,20 @@ export default function AdminUsers() {
       width: 180,
       value: (row) => row.role,
       cell: (row) => (
-        <select
-          aria-label={`Role for ${row.email}`}
-          className="w-full rounded outline-none focus-visible:ring-2 focus-visible:ring-maroon-line"
+        <Dropdown<Profile["role"]>
+          className="h-[26px] rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-maroon-line"
           disabled={busy}
-          onChange={(event) =>
-            void updateRole(row, event.target.value as Profile["role"])
-          }
+          label={`Role for ${row.email}`}
+          onChange={(role) => void updateRole(row, role)}
+          options={[
+            ...(row.inviteId
+              ? []
+              : [{ value: "participant" as const, label: "Participant" }]),
+            { value: "volunteer", label: "Volunteer" },
+            { value: "admin", label: "Admin" },
+          ]}
           value={row.role}
-        >
-          {!row.inviteId && <option value="participant">Participant</option>}
-          <option value="volunteer">Volunteer</option>
-          <option value="admin">Admin</option>
-        </select>
+        />
       ),
     },
     {

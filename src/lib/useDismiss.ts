@@ -17,6 +17,7 @@ export function useDismiss({
     const target = event.target as Node;
     if (popup.current?.contains(target) || trigger?.current?.contains(target))
       return;
+    if (target instanceof Element && target.closest("[data-toaster]")) return;
     onClose();
   });
 

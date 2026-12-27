@@ -14,6 +14,8 @@ import {
   LuTriangleAlert,
 } from "react-icons/lu";
 import type { IconType } from "react-icons";
+import { toast } from "@/lib/toast";
+import { Dropdown } from "@/components/Dropdown";
 import { AdminRefresh } from "@/components/AdminRefresh";
 import AdminShell from "@/components/AdminShell";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
@@ -162,17 +164,19 @@ export default function AdminSheet() {
   const openRow = rows.find((row) => row.id === openId);
 
   async function update(row: Registration, changes: Record<string, unknown>) {
-    setMessage("Saving…");
+    const id = toast.loading("Saving…");
     const { error } = await tedxSchema().rpc("admin_update_registration", {
       registration: row.id,
       expected_version: row.version,
       changes,
     });
-    if (error) setMessage(error.message);
-    else {
-      await refresh();
-      setMessage("Registration updated.");
-    }
+    if (!error) await refresh();
+    toast.result(
+      error,
+      "Registration updated",
+      "Registration not updated",
+      id,
+    );
   }
 
   async function setStatus(row: Registration, status: string) {
@@ -184,11 +188,8 @@ export default function AdminSheet() {
       reason,
       expected_version: row.version,
     });
-    if (error) setMessage(error.message);
-    else {
-      await refresh();
-      setMessage("Registration status updated.");
-    }
+    if (!error) await refresh();
+    toast.result(error, "Status updated", "Status not updated");
   }
 
   async function openPrivateFile(
@@ -198,24 +199,24 @@ export default function AdminSheet() {
     const { data, error } = await supabaseBrowser()
       .storage.from(bucket)
       .createSignedUrl(path, 60);
-    if (error) setMessage(error.message);
+    if (error)
+      toast.error("File could not be opened", { description: error.message });
     else window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
   function paymentSelect(row: Registration, className: string) {
     return (
-      <select
-        aria-label={`Payment review for ${row.name}`}
+      <Dropdown
         className={className}
-        onChange={(event) =>
-          void update(row, { payment_check: event.target.value })
-        }
+        label={`Payment review for ${row.name}`}
+        onChange={(check) => void update(row, { payment_check: check })}
+        options={[
+          { value: "unchecked", label: "Unchecked" },
+          { value: "verified", label: "Verified" },
+          { value: "mismatch", label: "Mismatch" },
+        ]}
         value={row.payment_check}
-      >
-        <option value="unchecked">Unchecked</option>
-        <option value="verified">Verified</option>
-        <option value="mismatch">Mismatch</option>
-      </select>
+      />
     );
   }
 

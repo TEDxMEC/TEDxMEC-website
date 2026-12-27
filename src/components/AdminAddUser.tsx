@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "@/lib/toast";
+import { Dropdown } from "@/components/Dropdown";
 import {
   AdminDrawer,
-  AdminNotice,
   AdminRow,
   adminButton,
   adminInput,
@@ -20,7 +21,6 @@ export function AdminAddUser({
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState("volunteer");
-  const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function addUser(event: React.FormEvent<HTMLFormElement>) {
@@ -32,7 +32,8 @@ export function AdminAddUser({
       user_name: name,
     });
     setBusy(false);
-    if (error) return setMessage(error.message);
+    toast.result(error, "User added", "User not added");
+    if (error) return;
     await onAdded();
     onClose();
   }
@@ -40,7 +41,6 @@ export function AdminAddUser({
   return (
     <AdminDrawer onClose={onClose} title="Add user">
       <form className="flex flex-1 flex-col" onSubmit={addUser}>
-        <AdminNotice>{message}</AdminNotice>
         <AdminRow
           hint="The exact Google account they will sign in with"
           label="Email"
@@ -62,14 +62,16 @@ export function AdminAddUser({
           />
         </AdminRow>
         <AdminRow label="Role">
-          <select
+          <Dropdown
             className={adminInput}
-            onChange={(event) => setRole(event.target.value)}
+            label="Role"
+            onChange={setRole}
+            options={[
+              { value: "volunteer", label: "Volunteer" },
+              { value: "admin", label: "Admin" },
+            ]}
             value={role}
-          >
-            <option value="volunteer">Volunteer</option>
-            <option value="admin">Admin</option>
-          </select>
+          />
         </AdminRow>
         <footer className="mt-auto flex items-center justify-between gap-3 border-t border-line px-5 py-3">
           <span className="text-xs text-fg-muted">
