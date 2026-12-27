@@ -7,6 +7,8 @@ import {
   LuColumns3,
   LuDownload,
   LuPlus,
+  LuSquare,
+  LuSquareCheck,
   LuUsers,
 } from "react-icons/lu";
 import { toast } from "@/lib/toast";
@@ -33,8 +35,13 @@ import {
   adminSecondaryButton,
 } from "@/components/AdminPrimitives";
 
+type Role = "participant" | "volunteer" | "admin";
+
 type Attendee = {
   id: string;
+  user_id: string | null;
+  role: Role;
+  registrationId: string | null;
   version: number;
   name: string;
   email: string;
@@ -46,6 +53,67 @@ type Attendee = {
   ticket_type: { label: string } | null;
   custom: Record<string, unknown>;
 };
+
+type Staff = {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: Role;
+  ticket_code: string | null;
+  checked_in_at: string | null;
+};
+
+const people: { role: Role; label: string }[] = [
+  { role: "participant", label: "Participants" },
+  { role: "volunteer", label: "Volunteers" },
+  { role: "admin", label: "Admins" },
+];
+
+function combine(
+  registrations: Omit<Attendee, "role" | "registrationId">[],
+  staff: Staff[],
+) {
+  const left = new Map(registrations.map((row) => [row.id, row]));
+  const staffRows = staff.map((person): Attendee => {
+    const ticket =
+      registrations.find((row) => row.user_id === person.user_id) ??
+      registrations.find(
+        (row) =>
+          !row.user_id &&
+          row.email.toLowerCase() === person.email.toLowerCase(),
+      );
+    if (ticket) left.delete(ticket.id);
+    const paid = ticket?.status === "registered" ? ticket : null;
+    return {
+      id: person.user_id,
+      user_id: person.user_id,
+      role: person.role,
+      registrationId: ticket?.id ?? null,
+      version: ticket?.version ?? 0,
+      name: person.full_name || ticket?.name || person.email,
+      email: person.email,
+      phone: ticket?.phone ?? null,
+      status: "registered",
+      food_pref: ticket?.food_pref ?? "Not selected",
+      checked_in_at: paid?.checked_in_at ?? person.checked_in_at,
+      ticket_code: paid?.ticket_code ?? person.ticket_code,
+      ticket_type: paid?.ticket_type ?? {
+        label: person.role === "admin" ? "Admin" : "Volunteer",
+      },
+      custom: ticket?.custom ?? {},
+    };
+  });
+  const participants = [...left.values()].map(
+    (row): Attendee => ({
+      ...row,
+      role: "participant",
+      registrationId: row.id,
+    }),
+  );
+  return [...participants, ...staffRows].sort((first, second) =>
+    first.name.localeCompare(second.name),
+  );
+}
 
 const views = [
   { label: "All attendees", icon: LuUsers },
@@ -75,6 +143,8 @@ export default function AdminAttendees() {
   const closeAdd = useCallback(() => setShowAdd(false), []);
   const closeColumns = useCallback(() => setShowColumns(false), []);
   const [view, setView] = useState("All attendees");
+  const [roles, setRoles] = useState<Role[]>(["participant"]);
+  const [busyId, setBusyId] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(!isRemembered("attendees.rows"));
 
@@ -88,14 +158,18 @@ export default function AdminAttendees() {
         .maybeSingle();
       setRole(remember("attendees.role", profile?.role ?? ""));
     }
-    const [rowsResult, settingsResult] = await Promise.all([
+    const [rowsResult, staffResult, settingsResult] = await Promise.all([
       tedxSchema()
         .from("registrations")
         .select(
-          "id,version,name,email,phone,status,food_pref,checked_in_at,ticket_code,custom,ticket_type:ticket_types(label)",
+          "id,user_id,version,name,email,phone,status,food_pref,checked_in_at,ticket_code,custom,ticket_type:ticket_types(label)",
         )
         .order("name")
         .limit(1000),
+      tedxSchema()
+        .from("profiles")
+        .select("user_id,email,full_name,role,ticket_code,checked_in_at")
+        .in("role", ["volunteer", "admin"]),
       tedxSchema()
         .from("settings")
         .select("custom_columns")
@@ -109,7 +183,10 @@ export default function AdminAttendees() {
       setRows(
         remember(
           "attendees.rows",
-          (rowsResult.data ?? []) as unknown as Attendee[],
+          combine(
+            (rowsResult.data ?? []) as unknown as Attendee[],
+            (staffResult.data ?? []) as Staff[],
+          ),
         ),
       );
       setCustomColumns(
@@ -118,7 +195,7 @@ export default function AdminAttendees() {
           columnsFor(settingsResult.data?.custom_columns, "registrations"),
         ),
       );
-      setMessage("");
+      setMessage(staffResult.error?.message ?? "");
     }
   }
 
@@ -128,7 +205,7 @@ export default function AdminAttendees() {
       if (active) await refresh();
     }
     void load();
-    const stop = watchTedxTable("registrations", refresh);
+    const stop = watchTedxTable(["registrations", "profiles"], refresh);
     return () => {
       active = false;
       stop();
@@ -136,9 +213,13 @@ export default function AdminAttendees() {
   }, []);
 
   async function update(row: Attendee, changes: Record<string, unknown>) {
+    if (!row.registrationId)
+      return void toast.info("This can’t be saved yet", {
+        description: `${row.name} has not filled in a registration.`,
+      });
     const id = toast.loading("Saving…");
     const { error } = await tedxSchema().rpc("admin_update_registration", {
-      registration: row.id,
+      registration: row.registrationId,
       expected_version: row.version,
       changes,
     });
@@ -146,17 +227,34 @@ export default function AdminAttendees() {
     toast.result(error, "Attendee updated", "Attendee not updated", id);
   }
 
-  async function undo(row: Attendee) {
-    if (!window.confirm(`Undo check-in for ${row.name}?`)) return;
-    const { error } = await tedxSchema().rpc("undo_check_in", {
-      registration: row.id,
-      expected_version: row.version,
-    });
+  async function mark(row: Attendee, present: boolean) {
+    if (!present && !window.confirm(`Undo check-in for ${row.name}?`)) return;
+    setBusyId(row.id);
+    const { error } = await tedxSchema().rpc(
+      present ? "check_in" : "undo_check_in_by_code",
+      { code: row.ticket_code },
+    );
     if (!error) await refresh();
-    toast.result(error, "Check-in undone", "Check-in not undone");
+    setBusyId("");
+    toast.result(
+      error,
+      present ? `${row.name} is checked in` : `${row.name} is not checked in`,
+      "Check-in not changed",
+    );
   }
 
-  const visible = rows.filter(
+  function toggleRole(role: Role) {
+    const next = roles.includes(role)
+      ? roles.filter((item) => item !== role)
+      : [...roles, role];
+    if (next.length === 0)
+      return void toast.info("Keep at least one group selected");
+    setRoles(next);
+    setSelected([]);
+  }
+
+  const groupRows = rows.filter((row) => roles.includes(row.role));
+  const visible = groupRows.filter(
     (row) =>
       matchesView(row, view) &&
       `${row.name} ${row.email} ${row.ticket_type?.label ?? ""}`
@@ -179,6 +277,13 @@ export default function AdminAttendees() {
       type: "text",
       width: 250,
       value: (row) => row.email,
+    },
+    {
+      key: "role",
+      label: "role",
+      type: "enum",
+      width: 130,
+      value: (row) => row.role,
     },
     {
       key: "phone",
@@ -224,24 +329,31 @@ export default function AdminAttendees() {
       key: "checked_in",
       label: "checked_in_at",
       type: "timestamp",
-      width: 320,
+      width: 240,
       value: (row) => row.checked_in_at,
-      cell: (row) =>
-        row.checked_in_at ? (
-          <span className="flex items-center justify-between gap-2">
-            {new Date(row.checked_in_at).toLocaleString()}
-            {isAdmin && (
-              <button
-                className={adminSecondaryButton}
-                onClick={() => void undo(row)}
-              >
-                Undo
-              </button>
-            )}
-          </span>
-        ) : (
-          <span className="text-fg-muted">NULL</span>
-        ),
+      cell: (row) => (
+        <span className="flex items-center gap-2">
+          {isAdmin && (
+            <input
+              aria-label={`${row.name} checked in`}
+              checked={Boolean(row.checked_in_at)}
+              className="cell-check disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={
+                busyId === row.id ||
+                row.status !== "registered" ||
+                !row.ticket_code
+              }
+              onChange={(event) => void mark(row, event.target.checked)}
+              type="checkbox"
+            />
+          )}
+          {row.checked_in_at ? (
+            new Date(row.checked_in_at).toLocaleString()
+          ) : (
+            <span className="text-fg-muted">Not checked in</span>
+          )}
+        </span>
+      ),
     },
     ...customGridColumns<Attendee>(
       customColumns,
@@ -256,19 +368,34 @@ export default function AdminAttendees() {
   return (
     <AdminShell
       loading={loading}
-      onFind={setQuery}
+      onFind={(text) => {
+        setQuery(text);
+        if (text) setRoles(people.map((item) => item.role));
+      }}
       adminOnly={false}
       panel={{
         title: "Attendees",
         items: views.map((item) => ({
           ...item,
           active: view === item.label,
-          count: rows.filter((row) => matchesView(row, item.label)).length,
+          count: groupRows.filter((row) => matchesView(row, item.label)).length,
           onSelect: () => {
             setView(item.label);
             setSelected([]);
           },
         })),
+        filter: {
+          title: "Show",
+          items: people.map((item) => ({
+            label: item.label,
+            icon: roles.includes(item.role) ? LuSquareCheck : LuSquare,
+            active: roles.includes(item.role),
+            count: rows.filter(
+              (row) => row.role === item.role && matchesView(row, view),
+            ).length,
+            onSelect: () => toggleRole(item.role),
+          })),
+        },
       }}
     >
       <AdminToolbar

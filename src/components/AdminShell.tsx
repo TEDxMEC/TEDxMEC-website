@@ -29,15 +29,18 @@ import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 
 type Role = "participant" | "volunteer" | "admin";
 
+type PanelItem = {
+  label: string;
+  icon: IconType;
+  active: boolean;
+  count?: number;
+  onSelect: () => void;
+};
+
 export type AdminPanel = {
   title: string;
-  items: {
-    label: string;
-    icon: IconType;
-    active: boolean;
-    count?: number;
-    onSelect: () => void;
-  }[];
+  items: PanelItem[];
+  filter?: { title: string; items: PanelItem[] };
 };
 
 const navigation: {
@@ -249,6 +252,40 @@ export default function AdminShell({
     toast.result(failed, "Signed out", "Sign out failed");
   }
 
+  function panelList(items: PanelItem[], label: string) {
+    return (
+      <ul
+        aria-label={label}
+        className="flex gap-1 overflow-x-auto p-2 md:flex-col md:px-3 md:py-4"
+      >
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <li key={item.label}>
+              <button
+                aria-pressed={item.active}
+                className={`flex h-7 w-full items-center gap-3 whitespace-nowrap rounded-md px-3 text-left outline-none transition-colors hover:bg-hover active:bg-pressed hover:text-fg focus-visible:ring-2 focus-visible:ring-maroon-line ${item.active ? "bg-raised text-fg" : "text-fg-light"}`}
+                onClick={item.onSelect}
+              >
+                <Icon
+                  aria-hidden="true"
+                  className="text-fg-muted"
+                  size={14}
+                />
+                {item.label}
+                {item.count !== undefined && !showLoader && (
+                  <span className="ml-auto pl-2 text-xs text-fg-muted">
+                    {item.count}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   const showLoader = loading || (allowed && pageLoading);
   const visibleNavigation = navigation.filter((item) =>
     item.adminOnly
@@ -385,36 +422,19 @@ export default function AdminShell({
         )}
 
         {allowed && panel && (
-          <aside className="flex shrink-0 flex-col border-b border-line md:w-64 md:border-b-0 md:border-r">
+          <aside className="flex shrink-0 flex-col border-b border-line md:w-64 md:overflow-y-auto md:border-b-0 md:border-r">
             <h1 className="hidden h-12 shrink-0 items-center border-b border-line px-6 text-sm font-medium md:flex">
               {panel.title}
             </h1>
-            <ul className="flex gap-1 overflow-x-auto p-2 md:flex-col md:overflow-y-auto md:px-3 md:py-4">
-              {panel.items.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <li key={item.label}>
-                    <button
-                      aria-pressed={item.active}
-                      className={`flex h-7 w-full items-center gap-3 whitespace-nowrap rounded-md px-3 text-left outline-none transition-colors hover:bg-hover active:bg-pressed hover:text-fg focus-visible:ring-2 focus-visible:ring-maroon-line ${item.active ? "bg-raised text-fg" : "text-fg-light"}`}
-                      onClick={item.onSelect}
-                    >
-                      <Icon
-                        aria-hidden="true"
-                        className="text-fg-muted"
-                        size={14}
-                      />
-                      {item.label}
-                      {item.count !== undefined && !showLoader && (
-                        <span className="ml-auto pl-2 text-xs text-fg-muted">
-                          {item.count}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {panelList(panel.items, panel.title)}
+            {panel.filter && (
+              <>
+                <h2 className="px-5 text-xs text-fg-muted md:border-t md:border-line md:px-6 md:pt-4">
+                  {panel.filter.title}
+                </h2>
+                {panelList(panel.filter.items, panel.filter.title)}
+              </>
+            )}
           </aside>
         )}
 

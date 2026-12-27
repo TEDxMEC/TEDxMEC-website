@@ -4,6 +4,7 @@ import { BrowserQRCodeReader } from "@zxing/browser";
 import { useEffect, useRef, useState } from "react";
 import { LuCamera, LuCameraOff, LuScanLine } from "react-icons/lu";
 import AdminShell from "@/components/AdminShell";
+import { toast } from "@/lib/toast";
 import { tedxSchema } from "@/lib/supabase/browser";
 import {
   adminButton,
@@ -12,9 +13,12 @@ import {
   adminSecondaryButton,
 } from "@/components/AdminPrimitives";
 
+const rescanAfter = 3000;
+
 export default function AdminScanner() {
   const video = useRef<HTMLVideoElement>(null);
   const busy = useRef(false);
+  const lastScan = useRef({ code: "", at: 0 });
   const [active, setActive] = useState(false);
   const [code, setCode] = useState("");
   const [message, setMessage] = useState(
@@ -32,9 +36,16 @@ export default function AdminScanner() {
       async (result, _error, controls) => {
         stop = () => controls.stop();
         if (!mounted || !result || busy.current) return;
+        const scanned = result.getText();
+        const last = lastScan.current;
+        const stillThere =
+          scanned === last.code && Date.now() - last.at < rescanAfter;
+        lastScan.current = { code: scanned, at: Date.now() };
+        if (stillThere) return;
         busy.current = true;
-        setCode(result.getText());
-        await checkIn(result.getText());
+        setCode(scanned);
+        await checkIn(scanned);
+        lastScan.current.at = Date.now();
         busy.current = false;
       },
     );
@@ -58,14 +69,31 @@ export default function AdminScanner() {
   }, [active]);
 
   async function checkIn(ticketCode: string) {
-    if (!ticketCode.trim()) return setMessage("Enter a pass code.");
+    if (!ticketCode.trim())
+      return void toast.error("Enter a pass code", { id: "scan" });
     setMessage("Checking pass…");
     const { data, error } = await tedxSchema().rpc("check_in", {
       code: ticketCode.trim(),
     });
-    if (error) setMessage(error.message);
-    else
-      setMessage(`Checked in: ${data?.[0]?.attendee_name ?? "pass accepted"}`);
+    const person = data?.[0];
+    if (error || !person) {
+      const reason = error?.message ?? "Please try again.";
+      setMessage(`Not checked in: ${reason}`);
+      toast.error("Not checked in", { id: "scan", description: reason });
+      return;
+    }
+    const description = `${person.attendee_name} · ${person.attendee_role}`;
+    if (person.already) {
+      const time = new Date(person.checked_in_at).toLocaleString();
+      setMessage(`Already checked in: ${description}, ${time}`);
+      toast.warning("Already checked in", {
+        id: "scan",
+        description: `${description}, ${time}`,
+      });
+      return;
+    }
+    setMessage(`Checked in: ${description}`);
+    toast.success("Checked in", { id: "scan", description });
   }
 
   return (
