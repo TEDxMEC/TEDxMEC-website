@@ -286,7 +286,7 @@ export default function AdminSheet() {
       cell: (row) =>
         paymentSelect(
           row,
-          "w-full rounded outline-none focus-visible:ring-2 focus-visible:ring-maroon-line",
+          "w-full rounded",
         ),
     },
     {

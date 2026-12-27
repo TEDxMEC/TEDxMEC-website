@@ -3,18 +3,23 @@
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import {
+  LuTicket,
+  LuTicketPlus,
+  LuUserPlus,
+  LuWallet,
+} from "react-icons/lu";
 import type { User } from "@supabase/supabase-js";
 import { toast } from "@/lib/toast";
+import { FileField } from "@/components/FileField";
 import { GoogleSignIn, PortalShell } from "@/components/PortalShell";
 import {
-  fileInput,
   input,
   labelText,
   primaryButton,
   secondaryButton,
 } from "@/components/styles";
 import {
-  imageTypes,
   TicketForm,
   TypeTiles,
   type Person,
@@ -60,7 +65,7 @@ function newPerson(key: number, ticketId = "", name = ""): Person {
     ticketId,
     name,
     phone: "",
-    food: "Not selected",
+    food: "",
     fasting: false,
     details: {},
     idCard: null,
@@ -71,7 +76,11 @@ function savedPeople(userId: string): Person[] {
   try {
     const draft = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
     if (draft?.userId !== userId) return [];
-    return draft.people.map((person: Person) => ({ ...person, idCard: null }));
+    return draft.people.map((person: Person) => ({
+      ...person,
+      food: person.food === "Not selected" ? "" : person.food,
+      idCard: null,
+    }));
   } catch {
     return [];
   }
@@ -98,8 +107,8 @@ function savedTicket() {
   return sessionStorage.getItem(chosenTicket) ?? "";
 }
 
-function scrollToPayment(heading: HTMLElement | null) {
-  heading?.scrollIntoView({ behavior: "smooth" });
+function scrollHere(element: HTMLElement | null) {
+  element?.scrollIntoView({ behavior: "smooth" });
 }
 
 export default function RegistrationFlow() {
@@ -114,6 +123,7 @@ export default function RegistrationFlow() {
   ]);
   const [hold, setHold] = useState<Hold | null>(null);
   const [changing, setChanging] = useState(false);
+  const [showForm, setShowForm] = useState(false);
   const {
     tickets,
     phases,
@@ -196,9 +206,11 @@ export default function RegistrationFlow() {
             ticketId: seat.ticket_type_id,
           })),
         });
+        setShowForm(true);
         return;
       }
       const asked = searchParams.get("ticket");
+      if (asked) setShowForm(true);
       setPeople(([first]) =>
         draft.length > 0
           ? draft.map((person, index) =>
@@ -385,6 +397,7 @@ export default function RegistrationFlow() {
     const count = people.length;
     setPasses(await loadPasses().catch(() => passes));
     setHold(null);
+    setShowForm(false);
     setPeople([newPerson(1)]);
     setReceipt(null);
     setUtr("");
@@ -425,22 +438,20 @@ export default function RegistrationFlow() {
   function bookedTickets() {
     return (
       <section aria-label="Your tickets" className="my-7">
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4">
-          {booked.map((pass, index) => (
-            <li key={pass.id}>
+        <ul className="flex flex-wrap justify-center gap-4">
+          {booked.map((pass) => (
+            <li
+              className="w-full md:w-[calc((100%-16px)/2)] xl:w-[calc((100%-32px)/3)]"
+              key={pass.id}
+            >
               <button
-                aria-label={`View ticket ${index + 1}, ${pass.name}`}
-                className="group flex h-full w-full overflow-hidden rounded-[10px] border border-edge-strong bg-card text-left transition-[border-color,background-color] duration-150 hover:border-tedx hover:bg-[#221c1d] active:bg-[#0b0909] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
+                aria-label={`View ticket for ${pass.name}`}
+                className="group flex h-full w-full overflow-hidden rounded-[10px] border border-edge-strong bg-card text-left transition-[border-color,background-color] duration-150 hover:border-tedx hover:bg-[#221c1d] active:bg-[#0b0909]"
                 onClick={() => showTickets(pass.id)}
                 type="button"
               >
                 <span className="relative grid w-20 shrink-0 place-items-center border-r-2 border-dashed border-page bg-[#b90020] py-5 text-center text-white before:absolute before:-top-2.5 before:-right-[11px] before:size-5 before:rounded-full before:bg-page after:absolute after:-right-[11px] after:-bottom-2.5 after:size-5 after:rounded-full after:bg-page">
-                  <span>
-                    <span className="block text-[12px]">Ticket</span>
-                    <strong className="block text-[34px] leading-none">
-                      {index + 1}
-                    </strong>
-                  </span>
+                  <LuTicket aria-hidden="true" size={34} />
                 </span>
                 <span className="grid min-w-0 flex-1 gap-1 py-5 pr-4 pl-6 wrap-anywhere">
                   <span className="text-[13px] text-ash">
@@ -467,7 +478,7 @@ export default function RegistrationFlow() {
     const seats = people.length > 1 ? "seats are" : "seat is";
     return (
       <>
-        <h2 className="mt-2 mb-5 text-[30px] font-bold" ref={scrollToPayment}>
+        <h2 className="mt-2 mb-5 text-[30px] font-bold" ref={scrollHere}>
           Payment
         </h2>
         <p
@@ -516,12 +527,11 @@ export default function RegistrationFlow() {
         )}
         <label className={labelText}>
           Payment screenshot
-          <input
-            accept={imageTypes}
-            className={fileInput}
-            onChange={(event) => setReceipt(event.target.files?.[0] ?? null)}
-            required={!receipt}
-            type="file"
+          <FileField
+            file={receipt}
+            label="Payment screenshot"
+            onChange={setReceipt}
+            required
           />
         </label>
         <label className={labelText}>
@@ -538,21 +548,15 @@ export default function RegistrationFlow() {
 
   function bookingForm() {
     return (
-      <form className="mt-[26px] grid gap-[17px]" onSubmit={onSubmit}>
-        <label className={labelText}>
-          Email (used for all your tickets)
-          <input
-            className={input}
-            readOnly
-            type="email"
-            value={user?.email ?? ""}
-          />
-        </label>
-        {people.map((person, index) => (
+      <form
+        className="mt-6.5 grid w-full gap-4.25 max-w-3xl"
+        onSubmit={onSubmit}
+      >
+        {people.map((person) => (
           <TicketForm
+            email={user?.email ?? ""}
             key={person.key}
             locked={paying}
-            number={booked.length + index + 1}
             onChange={(changes) => changePerson(person.key, changes)}
             onRemove={
               people.length > 1 && !paying
@@ -568,10 +572,11 @@ export default function RegistrationFlow() {
         ))}
         {!paying && people.length < canAdd && (
           <button
-            className={`${secondaryButton} border-dashed`}
+            className={`${secondaryButton} justify-self-end`}
             onClick={addPerson}
             type="button"
           >
+            <LuUserPlus aria-hidden="true" size={18} />
             Add more tickets
           </button>
         )}
@@ -593,11 +598,12 @@ export default function RegistrationFlow() {
             <strong className="text-[24px]">₹{total}</strong>
           </p>
         )}
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap justify-center gap-3">
           <button
-            className={`${primaryButton} flex-1`}
+            className={primaryButton}
             disabled={busy || total === undefined}
           >
+            {!busy && !paying && <LuWallet aria-hidden="true" size={18} />}
             {busy
               ? "Please wait…"
               : paying
@@ -674,9 +680,31 @@ export default function RegistrationFlow() {
         ) : (
           <>
             {booked.length > 0 && (
-              <h2 className="mt-12 text-[30px] font-bold">Buy more tickets</h2>
+              <div
+                className="mt-10 flex scroll-mt-6 justify-center"
+                ref={
+                  showForm && searchParams.has("ticket") ? scrollHere : undefined
+                }
+              >
+                <button
+                  aria-controls="booking-form"
+                  aria-expanded={showForm}
+                  className={primaryButton}
+                  onClick={() => setShowForm(!showForm)}
+                  type="button"
+                >
+                  <LuTicketPlus aria-hidden="true" size={19} />
+                  Buy more tickets
+                </button>
+              </div>
             )}
-            {bookingForm()}
+            <div
+              className="flex flex-col items-center justify-center"
+              hidden={booked.length > 0 && !showForm}
+              id="booking-form"
+            >
+              {bookingForm()}
+            </div>
           </>
         )}
       </>

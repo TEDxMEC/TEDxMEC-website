@@ -18,6 +18,7 @@ import {
 } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import type { User } from "@supabase/supabase-js";
+import { Checkbox } from "@/components/Checkbox";
 import { toast } from "@/lib/toast";
 import { GoogleSignIn } from "@/components/PortalShell";
 import { CertificatesDialog } from "@/components/account/CertificatesDialog";
@@ -39,7 +40,7 @@ const accountItem =
 
 type PanelItem = {
   label: string;
-  icon: IconType;
+  icon?: IconType;
   active: boolean;
   count?: number;
   onSelect: () => void;
@@ -286,25 +287,35 @@ export default function AdminShell({
       >
         {items.map((item) => {
           const Icon = item.icon;
+          const look = `flex h-7 w-full cursor-pointer items-center gap-3 whitespace-nowrap rounded-md px-3 text-left transition-colors hover:bg-hover active:bg-pressed hover:text-fg ${item.active ? "bg-raised text-fg" : "text-fg-light"}`;
+          const count = item.count !== undefined && !showLoader && (
+            <span className="ml-auto pl-2 text-xs text-fg-muted">
+              {item.count}
+            </span>
+          );
           return (
             <li key={item.label}>
-              <button
-                aria-pressed={item.active}
-                className={`flex h-7 w-full items-center gap-3 whitespace-nowrap rounded-md px-3 text-left outline-none transition-colors hover:bg-hover active:bg-pressed hover:text-fg focus-visible:ring-2 focus-visible:ring-maroon-line ${item.active ? "bg-raised text-fg" : "text-fg-light"}`}
-                onClick={item.onSelect}
-              >
-                <Icon
-                  aria-hidden="true"
-                  className="text-fg-muted"
-                  size={14}
-                />
-                {item.label}
-                {item.count !== undefined && !showLoader && (
-                  <span className="ml-auto pl-2 text-xs text-fg-muted">
-                    {item.count}
-                  </span>
-                )}
-              </button>
+              {Icon ? (
+                <button
+                  aria-pressed={item.active}
+                  className={look}
+                  onClick={item.onSelect}
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className="text-fg-muted"
+                    size={14}
+                  />
+                  {item.label}
+                  {count}
+                </button>
+              ) : (
+                <label className={look}>
+                  <Checkbox checked={item.active} onChange={item.onSelect} />
+                  {item.label}
+                  {count}
+                </label>
+              )}
             </li>
           );
         })}
@@ -334,7 +345,7 @@ export default function AdminShell({
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             aria-label="TEDxMEC home"
-            className="rounded font-title text-[15px] font-extrabold tracking-tight outline-none transition-opacity hover:opacity-80 active:opacity-60 focus-visible:ring-2 focus-visible:ring-maroon-line"
+            className="rounded font-title text-[15px] font-extrabold tracking-tight transition-opacity hover:opacity-80 active:opacity-60"
             href="/"
           >
             <span className="text-tedx">TEDx</span>MEC
@@ -344,7 +355,7 @@ export default function AdminShell({
           </span>
           <Link
             aria-label={`${eventName} dashboard`}
-            className="-mx-1.5 hidden items-center gap-2.5 rounded-md px-1.5 py-1 font-medium outline-none transition-colors hover:bg-hover active:bg-pressed focus-visible:ring-2 focus-visible:ring-maroon-line sm:flex"
+            className="-mx-1.5 hidden items-center gap-2.5 rounded-md px-1.5 py-1 font-medium transition-colors hover:bg-hover active:bg-pressed sm:flex"
             href="/admin/"
           >
             <span className="max-w-56 truncate">{eventName}</span>
@@ -369,7 +380,7 @@ export default function AdminShell({
           <div className="flex shrink-0 items-center gap-2">
             <button
               aria-label="Search"
-              className="flex h-[30px] items-center gap-2 rounded-full border border-line-strong px-2.5 text-xs text-fg-light outline-none transition-colors hover:border-white/25 hover:bg-hover active:bg-pressed hover:text-fg focus-visible:ring-2 focus-visible:ring-maroon-line"
+              className="flex h-[30px] items-center gap-2 rounded-full border border-line-strong px-2.5 text-xs text-fg-light transition-colors hover:border-white/25 hover:bg-hover active:bg-pressed hover:text-fg"
               onClick={() => setSearchOpen(true)}
             >
               <LuSearch aria-hidden="true" size={14} />
@@ -382,7 +393,7 @@ export default function AdminShell({
               <button
                 aria-expanded={accountOpen === "menu"}
                 aria-label="Account"
-                className="grid h-[30px] w-[30px] place-items-center rounded-full bg-fg text-xs font-semibold text-studio outline-none transition-colors hover:bg-fg-light active:bg-fg-muted focus-visible:ring-2 focus-visible:ring-maroon-line"
+                className="grid h-[30px] w-[30px] place-items-center rounded-full bg-fg text-xs font-semibold text-studio transition-colors hover:bg-fg-light active:bg-fg-muted"
                 onClick={() => toggleAccount(user.id)}
                 ref={accountButton}
               >
@@ -459,7 +470,7 @@ export default function AdminShell({
                   >
                     <Link
                       aria-current={active ? "page" : undefined}
-                      className={`flex h-8 items-center gap-3 rounded-md px-[7px] outline-none transition-colors hover:bg-hover active:bg-pressed hover:text-fg focus-visible:ring-2 focus-visible:ring-maroon-line ${active ? "bg-raised text-fg" : "text-fg-muted"}`}
+                      className={`flex h-8 items-center gap-3 rounded-md px-[7px] transition-colors hover:bg-hover active:bg-pressed hover:text-fg ${active ? "bg-raised text-fg" : "text-fg-muted"}`}
                       href={item.href}
                     >
                       <Icon aria-hidden="true" size={18} strokeWidth={1.5} />

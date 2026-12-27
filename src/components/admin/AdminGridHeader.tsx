@@ -138,7 +138,7 @@ export function AdminGridHeader({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={`${displayName} column options`}
-        className={`grid h-6 w-6 shrink-0 place-items-center rounded text-fg-muted outline-none transition-colors hover:bg-overlay hover:text-fg focus-visible:ring-2 focus-visible:ring-maroon-line active:bg-pressed ${open ? "bg-overlay text-fg" : ""}`}
+        className={`grid h-6 w-6 shrink-0 place-items-center rounded text-fg-muted transition-colors hover:bg-overlay hover:text-fg active:bg-pressed ${open ? "bg-overlay text-fg" : ""}`}
         ref={trigger}
         type="button"
       >

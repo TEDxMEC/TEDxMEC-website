@@ -6,6 +6,8 @@ import {
   LuSettings,
   LuTicket,
 } from "react-icons/lu";
+import { Checkbox } from "@/components/Checkbox";
+import { FileField } from "@/components/FileField";
 import { toast } from "@/lib/toast";
 import AdminShell from "@/components/admin/AdminShell";
 import { AdminDatePicker } from "@/components/admin/AdminDatePicker";
@@ -464,16 +466,22 @@ export default function AdminSettings() {
                   />
                 </AdminRow>
                 <AdminRow
-                  hint={
-                    settings.payment_qr_path || "No QR uploaded. Max 500 KB"
-                  }
+                  hint="Buyers scan this to pay"
                   label="Payment QR image"
                 >
-                  <input
-                    accept="image/jpeg,image/png,image/webp"
-                    className={`${adminInput} py-1.5 text-xs`}
-                    onChange={(event) => void uploadQr(event.target.files?.[0])}
-                    type="file"
+                  <FileField
+                    currentUrl={
+                      settings.payment_qr_path
+                        ? supabaseBrowser()
+                            .storage.from("tedx-assets")
+                            .getPublicUrl(settings.payment_qr_path).data
+                            .publicUrl
+                        : undefined
+                    }
+                    disabled={busy}
+                    file={null}
+                    label="Payment QR image"
+                    onChange={(file) => void uploadQr(file ?? undefined)}
                   />
                 </AdminRow>
               </div>
@@ -521,14 +529,13 @@ export default function AdminSettings() {
                     hint="Stops sales in this phase immediately"
                     label="Force closed"
                   >
-                    <input
+                    <Checkbox
                       checked={phase.force_closed}
                       onChange={(event) =>
                         editPhase(phase.id, {
                           force_closed: event.target.checked,
                         })
                       }
-                      type="checkbox"
                     />
                   </AdminRow>
                   <footer className="flex justify-end border-t border-line px-5 py-3">
@@ -626,23 +633,21 @@ export default function AdminSettings() {
                     </AdminRow>
                   ))}
                   <AdminRow label="Requires ID card">
-                    <input
+                    <Checkbox
                       checked={ticket.needs_id_card}
                       onChange={(event) =>
                         editTicket(ticket.id, {
                           needs_id_card: event.target.checked,
                         })
                       }
-                      type="checkbox"
                     />
                   </AdminRow>
                   <AdminRow label="Active">
-                    <input
+                    <Checkbox
                       checked={ticket.active}
                       onChange={(event) =>
                         editTicket(ticket.id, { active: event.target.checked })
                       }
-                      type="checkbox"
                     />
                   </AdminRow>
                   <AdminRow hint="JSON list of form fields" label="Fields">
@@ -677,10 +682,9 @@ export default function AdminSettings() {
                   />
                 </AdminRow>
                 <AdminRow label="Requires ID card">
-                  <input
+                  <Checkbox
                     checked={newNeedsId}
                     onChange={(event) => setNewNeedsId(event.target.checked)}
-                    type="checkbox"
                   />
                 </AdminRow>
                 <AdminRow hint="JSON list of form fields" label="Fields">

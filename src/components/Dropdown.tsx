@@ -184,7 +184,7 @@ export function Dropdown<Value extends string | number>({
         aria-haspopup="listbox"
         aria-label={label}
         aria-required={required}
-        className={`flex cursor-pointer select-none items-center justify-between gap-2 transition-[background-color,border-color] duration-150 hover:bg-hover active:bg-pressed aria-expanded:bg-overlay aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:opacity-50 group-has-[input:focus]/dropdown:outline-2 group-has-[input:focus]/dropdown:outline-maroon-line ${className}`}
+        className={`flex cursor-pointer select-none items-center justify-between gap-2 transition-[background-color,border-color] duration-150 hover:bg-hover active:bg-pressed aria-expanded:bg-overlay aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:opacity-50 group-has-[input:focus]/dropdown:border-maroon-line group-has-[input:focus]/dropdown:outline-3 group-has-[input:focus]/dropdown:outline-maroon-line/25 ${className}`}
         onClick={(event) => {
           event.preventDefault();
           if (open) close();

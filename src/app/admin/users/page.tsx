@@ -212,7 +212,7 @@ export default function AdminUsers() {
       value: (row) => row.role,
       cell: (row) => (
         <Dropdown<Profile["role"]>
-          className="h-[26px] rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-maroon-line"
+          className="h-[26px] rounded-md px-2"
           disabled={busy}
           label={`Role for ${row.email}`}
           onChange={(role) => void updateRole(row, role)}

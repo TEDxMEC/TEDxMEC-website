@@ -239,7 +239,7 @@ export function AdminDatePicker({
                       year: "numeric",
                     })}
                     aria-pressed={selected}
-                    className={`mx-auto h-9 w-9 rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-maroon-line disabled:text-fg-muted disabled:opacity-40 ${selected ? "bg-maroon text-white enabled:hover:bg-maroon-line enabled:active:bg-maroon-pressed" : "enabled:hover:bg-hover enabled:active:bg-pressed"}`}
+                    className={`mx-auto h-9 w-9 rounded-md transition-colors disabled:text-fg-muted disabled:opacity-40 ${selected ? "bg-maroon text-white enabled:hover:bg-maroon-line enabled:active:bg-maroon-pressed" : "enabled:hover:bg-hover enabled:active:bg-pressed"}`}
                     disabled={day < startOfDay(open.earliest)}
                     key={day.getDate()}
                     onClick={() => chooseDay(day)}

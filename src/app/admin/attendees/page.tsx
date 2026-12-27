@@ -7,10 +7,9 @@ import {
   LuColumns3,
   LuDownload,
   LuPlus,
-  LuSquare,
-  LuSquareCheck,
   LuUsers,
 } from "react-icons/lu";
+import { Checkbox } from "@/components/Checkbox";
 import { toast } from "@/lib/toast";
 import { AdminRefresh } from "@/components/admin/AdminRefresh";
 import AdminShell from "@/components/admin/AdminShell";
@@ -304,17 +303,16 @@ export default function AdminAttendees() {
       cell: (row) => (
         <span className="flex items-center gap-2">
           {isAdmin && (
-            <input
+            <Checkbox
               aria-label={`${row.name} checked in`}
               checked={Boolean(row.checked_in_at)}
-              className="cell-check disabled:cursor-not-allowed disabled:opacity-40"
+              className="cell-check"
               disabled={
                 busyId === row.id ||
                 row.status !== "registered" ||
                 !row.ticket_code
               }
               onChange={(event) => void mark(row, event.target.checked)}
-              type="checkbox"
             />
           )}
           {row.checked_in_at ? (
@@ -362,7 +360,6 @@ export default function AdminAttendees() {
           title: "Show",
           items: people.map((item) => ({
             label: item.label,
-            icon: roles.includes(item.role) ? LuSquareCheck : LuSquare,
             active: roles.includes(item.role),
             count: rows.filter(
               (row) => row.role === item.role && matchesView(row, view),

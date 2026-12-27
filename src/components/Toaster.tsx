@@ -40,7 +40,7 @@ const icons = {
 };
 
 const button =
-  "shrink-0 cursor-pointer border-0 font-[inherit] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-maroon-line";
+  "shrink-0 cursor-pointer border-0 font-[inherit] transition-colors";
 
 function Toast({
   item,

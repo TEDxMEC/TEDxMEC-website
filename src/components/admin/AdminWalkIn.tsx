@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FileField } from "@/components/FileField";
 import { toast } from "@/lib/toast";
 import { Dropdown } from "@/components/Dropdown";
 import {
@@ -233,15 +234,12 @@ export function AdminWalkIn({
               </AdminRow>
             ))}
             {selectedType.needs_id_card && (
-              <AdminRow hint="Image up to 500 KB" label="ID card">
-                <input
-                  accept="image/jpeg,image/png,image/webp"
-                  className={`${adminInput} py-1.5 text-xs`}
-                  onChange={(event) =>
-                    setIdCard(event.target.files?.[0] ?? null)
-                  }
+              <AdminRow label="ID card">
+                <FileField
+                  file={idCard}
+                  label="ID card"
+                  onChange={setIdCard}
                   required
-                  type="file"
                 />
               </AdminRow>
             )}

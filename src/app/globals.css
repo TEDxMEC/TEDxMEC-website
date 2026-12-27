@@ -81,6 +81,14 @@
     @apply leading-[normal];
   }
 
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-maroon-line;
+  }
+
+  .admin-root :focus-visible {
+    @apply outline-offset-0;
+  }
+
   button {
     @apply cursor-pointer disabled:cursor-not-allowed;
   }
@@ -89,21 +97,23 @@
     @apply shrink-0;
   }
 
-  ::file-selector-button {
-    @apply mr-2 cursor-pointer rounded-[3px] bg-[#6b6b6b] px-2 py-0.5 text-white;
-  }
-
   .admin-root,
   .admin-root * {
     @apply [scrollbar-color:rgb(255_255_255/0.16)_transparent] [scrollbar-width:thin];
   }
+}
 
-  .admin-root input[type="checkbox"] {
-    @apply block size-4 shrink-0 cursor-pointer appearance-none rounded border border-[rgb(240_240_240/0.17)] bg-white/4 bg-size-[12px] bg-center bg-no-repeat checked:border-maroon-line checked:bg-maroon focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-maroon-line;
+@layer utilities {
+  :is(
+      input:not([type="checkbox"], [type="radio"]),
+      textarea,
+      [role="combobox"]
+    ):focus-visible {
+    @apply border-maroon-line outline-3 outline-offset-0 outline-maroon-line/25;
   }
 
-  .admin-root input[type="checkbox"]:checked {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  input.outline-none:focus-visible {
+    @apply outline-none;
   }
 }
 

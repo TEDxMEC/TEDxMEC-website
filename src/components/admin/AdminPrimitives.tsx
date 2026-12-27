@@ -4,16 +4,14 @@ import { useRef, type ReactNode } from "react";
 import { LuSearch, LuX } from "react-icons/lu";
 import { useDismiss } from "@/lib/useDismiss";
 
-const focusRing =
-  "outline-none focus-visible:ring-2 focus-visible:ring-maroon-line";
-const buttonBase = `inline-flex h-[26px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors disabled:opacity-50 ${focusRing}`;
+const buttonBase = `inline-flex h-[26px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors disabled:opacity-50`;
 
 export const adminButton = `${buttonBase} bg-maroon text-white shadow-primary hover:bg-maroon-line active:bg-maroon-pressed`;
 export const adminSecondaryButton = `${buttonBase} bg-raised text-fg shadow-control hover:bg-hover active:bg-pressed`;
 export const adminDangerButton = `${buttonBase} border border-maroon-line text-maroon-text hover:bg-maroon/40 active:bg-maroon-pressed`;
-export const adminIconButton = `inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md bg-raised text-fg-light shadow-control transition-colors hover:bg-hover active:bg-pressed hover:text-fg ${focusRing}`;
-export const adminInput = `h-[34px] w-full rounded-md border border-line-strong bg-white/[0.03] px-3 text-[13px] text-fg placeholder:text-fg-muted ${focusRing}`;
-export const adminTextarea = `w-full rounded-md border border-line-strong bg-white/[0.03] p-3 font-code text-xs leading-5 text-fg ${focusRing}`;
+export const adminIconButton = `inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md bg-raised text-fg-light shadow-control transition-colors hover:bg-hover active:bg-pressed hover:text-fg`;
+export const adminInput = `h-[34px] w-full rounded-md border border-line-strong bg-white/[0.03] px-3 text-[13px] text-fg placeholder:text-fg-muted`;
+export const adminTextarea = `w-full rounded-md border border-line-strong bg-white/[0.03] p-3 font-code text-xs leading-5 text-fg`;
 export const adminCard =
   "overflow-hidden rounded-lg border border-line bg-surface";
 export const adminMono =
