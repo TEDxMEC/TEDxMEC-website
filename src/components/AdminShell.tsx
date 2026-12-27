@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
+  LuAward,
   LuHouse,
   LuLogOut,
   LuScanLine,
@@ -11,6 +12,7 @@ import {
   LuSearch,
   LuSettings,
   LuTable2,
+  LuTicket,
   LuUserCog,
   LuUsers,
 } from "react-icons/lu";
@@ -18,7 +20,10 @@ import type { IconType } from "react-icons";
 import type { User } from "@supabase/supabase-js";
 import { toast } from "@/lib/toast";
 import { GoogleSignIn } from "@/components/PortalShell";
+import { CertificatesDialog } from "@/components/account/CertificatesDialog";
+import { TicketsDialog } from "@/components/account/TicketsDialog";
 import { AdminBadge, adminButton } from "@/components/AdminPrimitives";
+import { loadPasses, type Pass } from "@/lib/passes";
 import { openPhase, type SalePhase } from "@/lib/registration";
 import { AdminSearch } from "@/components/AdminSearch";
 import Loader from "@/components/Loader";
@@ -28,6 +33,9 @@ import { useDismiss } from "@/lib/useDismiss";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 
 type Role = "participant" | "volunteer" | "admin";
+
+const accountItem =
+  "mt-1 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors hover:bg-hover active:bg-pressed disabled:opacity-40";
 
 type PanelItem = {
   label: string;
@@ -134,12 +142,22 @@ export default function AdminShell({
     remembered.salesOpen,
   );
   const [searchOpen, setSearchOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState<
+    "menu" | "tickets" | "certificates" | null
+  >(null);
+  const [loaded, setLoaded] = useState<{
+    owner: string;
+    passes: Pass[] | null;
+  } | null>(null);
+  const mine = loaded?.owner === user?.id ? loaded : null;
+  const tickets = mine?.passes?.filter((pass) => pass.ticket_code) ?? [];
+  const certificates =
+    mine?.passes?.filter((pass) => pass.certificate_ready) ?? [];
   const accountButton = useRef<HTMLButtonElement>(null);
   const accountMenu = useRef<HTMLDivElement>(null);
   useDismiss({
-    open: accountOpen,
-    onClose: () => setAccountOpen(false),
+    open: accountOpen === "menu",
+    onClose: () => setAccountOpen(null),
     popup: accountMenu,
     trigger: accountButton,
   });
@@ -225,7 +243,7 @@ export default function AdminShell({
     function onKey(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setAccountOpen(false);
+        setAccountOpen(null);
         setSearchOpen((open) => !open);
       }
     }
@@ -246,6 +264,14 @@ export default function AdminShell({
     if (target.view || target.find) item?.onSelect();
     if (target.view || target.find) onFind?.(target.find ?? "");
   });
+
+  function toggleAccount(owner: string) {
+    if (accountOpen === "menu") return setAccountOpen(null);
+    setAccountOpen("menu");
+    loadPasses()
+      .then((passes) => setLoaded({ owner, passes }))
+      .catch(() => setLoaded({ owner, passes: null }));
+  }
 
   async function signOut() {
     const { error: failed } = await supabaseBrowser().auth.signOut();
@@ -354,15 +380,15 @@ export default function AdminShell({
             </button>
             <div className="relative">
               <button
-                aria-expanded={accountOpen}
+                aria-expanded={accountOpen === "menu"}
                 aria-label="Account"
                 className="grid h-[30px] w-[30px] place-items-center rounded-full bg-fg text-xs font-semibold text-studio outline-none transition-colors hover:bg-fg-light active:bg-fg-muted focus-visible:ring-2 focus-visible:ring-maroon-line"
-                onClick={() => setAccountOpen(!accountOpen)}
+                onClick={() => toggleAccount(user.id)}
                 ref={accountButton}
               >
                 {user.email?.slice(0, 1).toUpperCase() ?? "T"}
               </button>
-              {accountOpen && (
+              {accountOpen === "menu" && (
                 <div
                   className="absolute right-0 top-9 z-50 w-60 rounded-md border border-line-strong bg-raised p-1 shadow-2xl"
                   ref={accountMenu}
@@ -371,7 +397,34 @@ export default function AdminShell({
                     {user.email}
                   </p>
                   <button
-                    className="mt-1 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors hover:bg-hover active:bg-pressed"
+                    className={accountItem}
+                    disabled={!mine?.passes}
+                    onClick={() => setAccountOpen("tickets")}
+                  >
+                    <LuTicket aria-hidden="true" size={14} />
+                    {tickets.length > 1 ? "My tickets" : "My ticket"}
+                  </button>
+                  {certificates.length > 0 && (
+                    <button
+                      className={accountItem}
+                      onClick={() => setAccountOpen("certificates")}
+                    >
+                      <LuAward aria-hidden="true" size={14} />
+                      {certificates.length > 1
+                        ? "My certificates"
+                        : "My certificate"}
+                    </button>
+                  )}
+                  {mine && !mine.passes && (
+                    <p
+                      className="px-2 py-1.5 text-xs text-maroon-text"
+                      role="alert"
+                    >
+                      Your tickets could not be loaded.
+                    </p>
+                  )}
+                  <button
+                    className={accountItem}
                     onClick={() => void signOut()}
                   >
                     <LuLogOut aria-hidden="true" size={14} />
@@ -491,6 +544,16 @@ export default function AdminShell({
             );
           })}
         </nav>
+      )}
+
+      {accountOpen === "tickets" && (
+        <TicketsDialog onClose={() => setAccountOpen(null)} passes={tickets} />
+      )}
+      {accountOpen === "certificates" && (
+        <CertificatesDialog
+          onClose={() => setAccountOpen(null)}
+          passes={certificates}
+        />
       )}
 
       {searchOpen && (
