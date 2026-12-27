@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { toast } from "@/lib/toast";
 
 export function PortalShell({ children }: { children: React.ReactNode }) {
   return (
@@ -8,8 +9,8 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
           <span>TED</span><b>x</b><span>MEC</span>
         </Link>
         <nav aria-label="Main navigation">
-          <Link href="/tickets/">Tickets</Link>
-          <Link href="/my-ticket/">My ticket</Link>
+          <Link href="/">Home</Link>
+          <Link href="/register/">Register</Link>
         </nav>
       </header>
       {children}
@@ -26,7 +27,7 @@ export function GoogleSignIn({ label = "Continue with Google", className = "port
       provider: "google",
       options: { redirectTo: `${window.location.origin}/auth/callback/` },
     });
-    if (error) window.alert(error.message);
+    if (error) toast.error("Sign-in failed", { description: error.message });
   }
 
   return <button className={className} type="button" onClick={signIn}>{label}</button>;

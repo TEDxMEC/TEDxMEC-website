@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast, toastAfterLoad } from "@/lib/toast";
 import { PortalShell } from "@/components/PortalShell";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 
@@ -35,17 +36,19 @@ export default function AuthCallback() {
 
       const isStaff =
         profile?.role === "admin" || profile?.role === "volunteer";
-      window.location.replace(isStaff ? "/admin/" : "/tickets/");
+      toastAfterLoad("Signed in", data.session.user.email);
+      window.location.replace(isStaff ? "/admin/" : "/register/");
     }
 
     void finish().catch((cause: unknown) => {
       if (!alive) return;
-      setFailed(true);
-      setMessage(
+      const reason =
         cause instanceof Error
           ? cause.message
-          : "Sign-in could not be completed",
-      );
+          : "Sign-in could not be completed";
+      setFailed(true);
+      setMessage(reason);
+      toast.error("Sign-in failed", { description: reason });
     });
 
     return () => {
@@ -59,8 +62,8 @@ export default function AuthCallback() {
         <h1>Sign-in</h1>
         <p role="status">{message}</p>
         {failed && (
-          <a className="portal-button" href="/tickets/">
-            Back to tickets
+          <a className="portal-button" href="/register/">
+            Back to registration
           </a>
         )}
       </section>

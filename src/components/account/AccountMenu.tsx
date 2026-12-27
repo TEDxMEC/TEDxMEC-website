@@ -1,0 +1,143 @@
+"use client";
+
+import Image from "next/image";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { toast } from "@/lib/toast";
+import { CertificatesDialog } from "@/components/account/CertificatesDialog";
+import { TicketsDialog } from "@/components/account/TicketsDialog";
+import { loadPasses, onTicketEvents, type Pass } from "@/lib/passes";
+import { supabaseBrowser } from "@/lib/supabase/browser";
+import { useDismiss } from "@/lib/useDismiss";
+
+function Account({ user }: { user: User }) {
+  const [passes, setPasses] = useState<Pass[]>([]);
+  const [open, setOpen] = useState<"menu" | "tickets" | "certificates" | null>(
+    null,
+  );
+  const [brokenPhoto, setBrokenPhoto] = useState(false);
+  const [message, setMessage] = useState("");
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useDismiss({
+    open: open === "menu",
+    onClose: () => setOpen(null),
+    popup: menu,
+    trigger: button,
+  });
+
+  function refresh() {
+    return loadPasses()
+      .then((loaded) => {
+        setPasses(loaded);
+        setMessage("");
+      })
+      .catch(() => setMessage("Your tickets could not be loaded."));
+  }
+
+  useEffect(() => {
+    void refresh();
+    return onTicketEvents(
+      () => void refresh(),
+      () => void refresh().then(() => setOpen("tickets")),
+    );
+  }, []);
+
+  async function signOut() {
+    const { error } = await supabaseBrowser().auth.signOut();
+    toast.result(error, "Signed out", "Sign out failed");
+  }
+
+  const name = String(
+    user.user_metadata.full_name ?? user.user_metadata.name ?? user.email ?? "",
+  );
+  const photo = String(
+    user.user_metadata.avatar_url ?? user.user_metadata.picture ?? "",
+  );
+  const tickets = passes.filter((pass) => pass.ticket_code);
+  const certificates = passes.filter((pass) => pass.certificate_ready);
+  const refundDue = passes.some((pass) => pass.status === "refund_due");
+
+  return (
+    <div className="account">
+      <button
+        aria-expanded={open === "menu"}
+        aria-label="My account"
+        className="account-avatar"
+        onClick={() => {
+          setOpen(open === "menu" ? null : "menu");
+          if (open !== "menu") void refresh();
+        }}
+        ref={button}
+        type="button"
+      >
+        {photo.startsWith("https://") && !brokenPhoto ? (
+          <Image
+            alt=""
+            height={48}
+            onError={() => setBrokenPhoto(true)}
+            referrerPolicy="no-referrer"
+            src={photo}
+            unoptimized
+            width={48}
+          />
+        ) : (
+          name.slice(0, 1).toUpperCase()
+        )}
+      </button>
+      {open === "menu" && (
+        <div aria-label="My account" className="account-menu" ref={menu} role="dialog">
+          <p>
+            {name}
+            <br />
+            <small>{user.email}</small>
+          </p>
+          <button onClick={() => setOpen("tickets")} type="button">
+            {tickets.length > 1 ? "My tickets" : "My ticket"}
+          </button>
+          {certificates.length > 0 && (
+            <button onClick={() => setOpen("certificates")} type="button">
+              {certificates.length > 1 ? "My certificates" : "My certificate"}
+            </button>
+          )}
+          <button onClick={() => void signOut()} type="button">
+            Sign out
+          </button>
+          {refundDue && (
+            <p>Your payment needs a refund. The team will contact you.</p>
+          )}
+          {message && <p role="alert">{message}</p>}
+        </div>
+      )}
+      {open === "tickets" && (
+        <TicketsDialog onClose={() => setOpen(null)} passes={tickets} />
+      )}
+      {open === "certificates" && (
+        <CertificatesDialog
+          onClose={() => setOpen(null)}
+          passes={certificates}
+        />
+      )}
+    </div>
+  );
+}
+
+function SignedInAccount() {
+  const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    const { data: listener } = supabaseBrowser().auth.onAuthStateChange(
+      (_event, session) => setUser(session?.user ?? null),
+    );
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  return user && <Account key={user.id} user={user} />;
+}
+
+export default function AccountMenu() {
+  const pathname = usePathname();
+  if (pathname.startsWith("/admin") || pathname.startsWith("/auth")) return null;
+  return <SignedInAccount />;
+}

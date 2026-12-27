@@ -1,5 +1,27 @@
-import ComingSoonScene from "@/components/ComingSoonScene";
+// import ComingSoonScene from "@/components/ComingSoonScene";
+import About from "@/components/home/About";
+import Contact from "@/components/home/Contact";
+import Footer from "@/components/home/Footer";
+import Gallery from "@/components/home/Gallery";
+import Landing from "@/components/home/Landing";
+import Performances from "@/components/home/Performances";
+import PreviousSpeakers from "@/components/home/PreviousSpeakers";
+import Speakers from "@/components/home/Speakers";
+import Team from "@/components/home/Team";
 
 export default function Home() {
-  return <ComingSoonScene />;
+  // return <ComingSoonScene />;
+  return (
+    <main className="home">
+      <Landing />
+      <About />
+      <Speakers />
+      <Performances />
+      <PreviousSpeakers />
+      <Gallery />
+      <Team />
+      <Contact />
+      <Footer />
+    </main>
+  );
 }

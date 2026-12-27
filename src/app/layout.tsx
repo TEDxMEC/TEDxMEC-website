@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import AccountMenu from "@/components/account/AccountMenu";
 import Toaster from "@/components/Toaster";
 import "./globals.css";
 
@@ -124,6 +125,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body>
         {children}
+        <AccountMenu />
         <Toaster />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       </body>
