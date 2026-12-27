@@ -38,6 +38,7 @@ type Settings = {
   payee_name: string | null;
   payment_qr_path: string | null;
   certificates_release_at: string | null;
+  max_tickets: number;
 };
 
 type EditableTicket = TicketType & {
@@ -80,7 +81,7 @@ export default function AdminSettings() {
       db
         .from("settings")
         .select(
-          "event_name,venue,starts_at,capacity,hold_minutes,upi_id,payee_name,payment_qr_path,certificates_release_at",
+          "event_name,venue,starts_at,capacity,hold_minutes,upi_id,payee_name,payment_qr_path,certificates_release_at,max_tickets",
         )
         .eq("singleton", true)
         .single(),
@@ -145,6 +146,7 @@ export default function AdminSettings() {
         starts_at: settings.starts_at || null,
         capacity: Number(settings.capacity),
         hold_minutes: Number(settings.hold_minutes),
+        max_tickets: Number(settings.max_tickets),
         upi_id: settings.upi_id || null,
         payee_name: settings.payee_name || null,
         payment_qr_path: settings.payment_qr_path || null,
@@ -421,6 +423,21 @@ export default function AdminSettings() {
                       editSettings({ hold_minutes: Number(event.target.value) })
                     }
                     value={settings.hold_minutes}
+                  />
+                </AdminRow>
+                <AdminRow
+                  hint="Most tickets one account can book"
+                  label="Tickets per account"
+                >
+                  <input
+                    className={adminInput}
+                    max="20"
+                    min="1"
+                    type="number"
+                    onChange={(event) =>
+                      editSettings({ max_tickets: Number(event.target.value) })
+                    }
+                    value={settings.max_tickets}
                   />
                 </AdminRow>
               </div>

@@ -46,6 +46,7 @@ type Role = "participant" | "volunteer" | "admin";
 type Attendee = {
   id: string;
   user_id: string | null;
+  created_at: string;
   role: Role;
   version: number;
   name: string;
@@ -68,7 +69,16 @@ const people: { role: Role; label: string }[] = [
 ];
 
 function withRoles(registrations: Omit<Attendee, "role">[], staff: Staff[]) {
+  const firstTicket = new Map<string, Omit<Attendee, "role">>();
+  for (const row of registrations) {
+    if (!row.user_id || row.status !== "registered") continue;
+    const first = firstTicket.get(row.user_id);
+    if (!first || row.created_at < first.created_at)
+      firstTicket.set(row.user_id, row);
+  }
   return registrations.map((row): Attendee => {
+    const first = row.user_id && firstTicket.get(row.user_id);
+    if (first && first.id !== row.id) return { ...row, role: "participant" };
     const person = staff.find((item) =>
       row.user_id
         ? item.user_id === row.user_id
@@ -126,7 +136,7 @@ export default function AdminAttendees() {
       tedxSchema()
         .from("registrations")
         .select(
-          "id,user_id,version,name,email,phone,status,food_pref,checked_in_at,ticket_code,custom,ticket_type:ticket_types(label)",
+          "id,user_id,created_at,version,name,email,phone,status,food_pref,checked_in_at,ticket_code,custom,ticket_type:ticket_types(label)",
         )
         .order("name")
         .limit(1000),

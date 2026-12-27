@@ -2,13 +2,29 @@
 
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { toast } from "@/lib/toast";
-import { Dropdown } from "@/components/Dropdown";
 import { GoogleSignIn, PortalShell } from "@/components/PortalShell";
-import { primaryButton } from "@/components/styles";
-import { announceTicket, loadPasses, showTickets } from "@/lib/passes";
+import {
+  fileInput,
+  input,
+  labelText,
+  primaryButton,
+  secondaryButton,
+} from "@/components/styles";
+import {
+  imageTypes,
+  TicketForm,
+  TypeTiles,
+  type Person,
+} from "@/components/TicketForm";
+import {
+  announceTicket,
+  loadPasses,
+  showTickets,
+  type Pass,
+} from "@/lib/passes";
 import {
   compressUpload,
   openPhase,
@@ -19,22 +35,51 @@ import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 
 type SaleConfig = {
   event_name: string;
+  max_tickets: number;
   upi_id: string | null;
   payee_name: string | null;
   payment_qr_path: string | null;
 };
 
-type Hold = { registration_id: string; phase: string; expires_at: string };
+type Hold = {
+  booking: string;
+  phase: string;
+  expiresAt: string;
+  seats: { id: string; ticketId: string }[];
+};
+
+type Upload = { path: string; checksum: string };
 
 const chosenTicket = "tedx-chosen-ticket";
-const imageTypes = "image/jpeg,image/png,image/webp";
-
+const draftKey = "tedx-draft";
 const card = "border border-edge-strong bg-card p-[26px] max-[520px]:p-5";
-const labelText = "grid gap-2 text-[14px] text-[#e4dfdf]";
-const inputLook =
-  "min-h-11 w-full rounded-[3px] border border-[#4a4545] bg-[#0b0b0b] px-3 py-2.5";
-const input = `${inputLook} text-white read-only:text-ash`;
-const fileInput = `${inputLook} text-ash`;
+
+function newPerson(key: number, ticketId = "", name = ""): Person {
+  return {
+    key,
+    ticketId,
+    name,
+    phone: "",
+    food: "Not selected",
+    fasting: false,
+    details: {},
+    idCard: null,
+  };
+}
+
+function savedPeople(userId: string): Person[] {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
+    if (draft?.userId !== userId) return [];
+    return draft.people.map((person: Person) => ({ ...person, idCard: null }));
+  } catch {
+    return [];
+  }
+}
+
+function sameName(name: string) {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
 
 async function checksum(file: File) {
   const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
@@ -62,12 +107,13 @@ export default function RegistrationFlow() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [config, setConfig] = useState<SaleConfig | null>(null);
-  const [status, setStatus] = useState("");
+  const [passes, setPasses] = useState<Pass[]>([]);
   const [restoredFor, setRestoredFor] = useState("");
-  const [ticketId, setTicketId] = useState(
-    () => searchParams.get("ticket") ?? savedTicket(),
-  );
+  const [people, setPeople] = useState<Person[]>(() => [
+    newPerson(1, searchParams.get("ticket") ?? savedTicket()),
+  ]);
   const [hold, setHold] = useState<Hold | null>(null);
+  const [changing, setChanging] = useState(false);
   const {
     tickets,
     phases,
@@ -77,20 +123,16 @@ export default function RegistrationFlow() {
   const [timeLeft, setTimeLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [details, setDetails] = useState<Record<string, string>>({});
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [food, setFood] = useState("Not selected");
-  const [fasting, setFasting] = useState(false);
   const [utr, setUtr] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
-  const [idCard, setIdCard] = useState<File | null>(null);
+  const uploads = useRef(new Map<File, Upload>());
   const userId = user?.id;
 
   useEffect(() => {
     let active = true;
     const { data: listener } = supabaseBrowser().auth.onAuthStateChange(
-      (_event, session) => {
+      (event, session) => {
+        if (event === "SIGNED_OUT") sessionStorage.removeItem(draftKey);
         setUser(session?.user ?? null);
       },
     );
@@ -120,31 +162,52 @@ export default function RegistrationFlow() {
     async function restore() {
       const { data: session } = await supabaseBrowser().auth.getSession();
       const profile = session.session?.user.user_metadata;
-      const [passes, held] = await Promise.all([
+      const [loaded, held] = await Promise.all([
         loadPasses(),
         tedxSchema()
           .from("registrations")
-          .select("id,ticket_type_id,phase_id,hold_expires_at")
+          .select("id,booking_id,ticket_type_id,phase_id,hold_expires_at")
           .eq("user_id", currentId)
           .eq("status", "started")
           .gt("hold_expires_at", new Date().toISOString())
-          .maybeSingle(),
+          .order("created_at"),
       ]);
       if (!active) return;
-      setName(String(profile?.full_name ?? profile?.name ?? ""));
-      setStatus(
-        passes.find(
-          (pass) => pass.status !== "removed" && pass.status !== "started",
-        )?.status ?? "",
-      );
-      if (held.data) {
-        setTicketId(held.data.ticket_type_id);
+      setPasses(loaded);
+      const draft = savedPeople(currentId);
+      const seats = held.data ?? [];
+      const ownName = loaded.some((pass) => pass.status === "registered")
+        ? ""
+        : String(profile?.full_name ?? profile?.name ?? "");
+      if (seats.length > 0) {
+        setPeople(
+          seats.map((seat, index) => ({
+            ...(draft[index] ??
+              newPerson(index + 1, "", index === 0 ? ownName : "")),
+            ticketId: seat.ticket_type_id,
+          })),
+        );
         setHold({
-          registration_id: held.data.id,
-          phase: held.data.phase_id,
-          expires_at: held.data.hold_expires_at,
+          booking: seats[0].booking_id,
+          phase: seats[0].phase_id,
+          expiresAt: seats[0].hold_expires_at,
+          seats: seats.map((seat) => ({
+            id: seat.id,
+            ticketId: seat.ticket_type_id,
+          })),
         });
+        return;
       }
+      const asked = searchParams.get("ticket");
+      setPeople(([first]) =>
+        draft.length > 0
+          ? draft.map((person, index) =>
+              index === 0 && asked && asked !== person.ticketId
+                ? { ...person, ticketId: asked, details: {} }
+                : person,
+            )
+          : [{ ...first, name: ownName }],
+      );
     }
     void restore()
       .catch((cause: unknown) => {
@@ -157,11 +220,14 @@ export default function RegistrationFlow() {
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [userId, searchParams]);
 
   useEffect(() => {
-    if (ticketId) sessionStorage.setItem(chosenTicket, ticketId);
-  }, [ticketId]);
+    if (people[0].ticketId)
+      sessionStorage.setItem(chosenTicket, people[0].ticketId);
+    if (userId && restoredFor === userId)
+      sessionStorage.setItem(draftKey, JSON.stringify({ userId, people }));
+  }, [people, userId, restoredFor]);
 
   useEffect(() => {
     if (!hold) return;
@@ -169,7 +235,7 @@ export default function RegistrationFlow() {
       setTimeLeft(
         Math.max(
           0,
-          Math.floor((Date.parse(hold.expires_at) - Date.now()) / 1000),
+          Math.floor((Date.parse(hold.expiresAt) - Date.now()) / 1000),
         ),
       );
     tick();
@@ -177,46 +243,94 @@ export default function RegistrationFlow() {
     return () => window.clearInterval(timer);
   }, [hold]);
 
-  const phase = openPhase(phases);
-  const ticket = tickets.find((item) => item.id === ticketId) ?? tickets[0];
-  const phaseId = hold?.phase ?? phase?.id;
-  const priceOf = (item: TicketType) =>
-    phaseId === undefined ? undefined : item.prices[phaseId];
-  const price = ticket && priceOf(ticket);
+  const booked = passes.filter((pass) => pass.status === "registered");
+  const refundDue = passes.some((pass) => pass.status === "refund_due");
+  const blocked = passes.some((pass) => pass.status === "blacklisted");
+  const mostTickets = config?.max_tickets ?? 1;
+  const canAdd = mostTickets - booked.length;
+  const paying = hold !== null && !changing;
+  const phaseId = paying ? hold.phase : openPhase(phases)?.id;
+  const priceOf = (ticket: TicketType) =>
+    phaseId === undefined ? undefined : ticket.prices[phaseId];
+  const ticketOf = (person: Person) =>
+    tickets.find((ticket) => ticket.id === person.ticketId) ?? tickets[0];
+  const prices = tickets.length
+    ? people.map((person) => priceOf(ticketOf(person)))
+    : [];
+  const total = prices.every((price) => price !== undefined)
+    ? prices.reduce((sum, price) => sum + Number(price), 0)
+    : undefined;
   const qrUrl = config?.payment_qr_path
     ? supabaseBrowser()
         .storage.from("tedx-assets")
         .getPublicUrl(config.payment_qr_path).data.publicUrl
     : "";
   const upiUrl =
-    config?.upi_id && price !== undefined
+    config?.upi_id && total !== undefined
       ? `upi://pay?${new URLSearchParams({
           pa: config.upi_id,
           pn: config.payee_name ?? config.event_name,
-          am: String(price),
+          am: String(total),
           cu: "INR",
         })}`
       : "";
   const android =
     typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 
-  function chooseType(id: string) {
-    setTicketId(id);
-    setDetails({});
-    setIdCard(null);
-    setMessage("");
+  function changePerson(key: number, changes: Partial<Person>) {
+    setPeople((current) =>
+      current.map((person) =>
+        person.key === key ? { ...person, ...changes } : person,
+      ),
+    );
+  }
+
+  function addPerson() {
+    setPeople((current) => [
+      ...current,
+      newPerson(Math.max(...current.map((person) => person.key)) + 1),
+    ]);
+  }
+
+  function hasRepeatedName() {
+    const names = [...booked, ...people].map((item) => sameName(item.name));
+    return new Set(names).size < names.length;
   }
 
   async function reserve() {
-    const { data, error } = await tedxSchema().rpc("hold_seat", {
-      ticket_type: ticket.id,
-    });
-    if (error) throw error;
-    setHold((data?.[0] ?? null) as Hold | null);
+    const chosen = people.map((person) => ticketOf(person).id);
+    const stillHeld =
+      hold &&
+      timeLeft > 0 &&
+      hold.seats.map((seat) => seat.ticketId).join() === chosen.join();
+    if (!stillHeld) {
+      const { data, error } = await tedxSchema().rpc("hold_seats", {
+        chosen_types: chosen,
+      });
+      if (error) throw error;
+      const seats = data as {
+        registration_id: string;
+        booking: string;
+        phase: string;
+        expires_at: string;
+      }[];
+      setHold({
+        booking: seats[0].booking,
+        phase: seats[0].phase,
+        expiresAt: seats[0].expires_at,
+        seats: seats.map((seat, index) => ({
+          id: seat.registration_id,
+          ticketId: chosen[index],
+        })),
+      });
+    }
+    setChanging(false);
   }
 
   async function upload(file: File, bucket: "tedx-receipts" | "tedx-id-cards") {
     if (!user) throw new Error("Sign in is required");
+    const done = uploads.current.get(file);
+    if (done) return done;
     const packed = await compressUpload(file);
     const extension = packed.type.split("/")[1].replace("jpeg", "jpg");
     const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
@@ -224,47 +338,63 @@ export default function RegistrationFlow() {
       .storage.from(bucket)
       .upload(path, packed, { contentType: packed.type, upsert: false });
     if (error) throw error;
-    return { path, checksum: await checksum(packed) };
+    const result = { path, checksum: await checksum(packed) };
+    uploads.current.set(file, result);
+    return result;
   }
 
   async function register() {
     if (!hold || !receipt) return;
     const receiptFile = await upload(receipt, "tedx-receipts");
-    const idCardFile =
-      ticket.needs_id_card && idCard
-        ? await upload(idCard, "tedx-id-cards")
-        : null;
-    const { data, error } = await tedxSchema().rpc("submit_registration", {
-      registration: hold.registration_id,
-      attendee_name: name,
-      attendee_phone: phone,
-      attendee_food_pref: food,
-      attendee_fasting: fasting,
-      attendee_details: Object.fromEntries(
-        ticket.fields
-          .filter((field) => details[field.key]?.trim())
-          .map((field) => [
-            field.key,
-            field.type === "year"
-              ? Number(details[field.key])
-              : details[field.key],
-          ]),
-      ),
-      attendee_custom: {},
+    const attendees = [];
+    for (const [index, person] of people.entries()) {
+      const ticket = ticketOf(person);
+      const idCard =
+        ticket.needs_id_card && person.idCard
+          ? await upload(person.idCard, "tedx-id-cards")
+          : null;
+      attendees.push({
+        registration: hold.seats[index].id,
+        name: person.name,
+        phone: person.phone,
+        food_pref: person.food,
+        fasting: person.fasting,
+        details: Object.fromEntries(
+          ticket.fields
+            .filter((field) => person.details[field.key]?.trim())
+            .map((field) => [
+              field.key,
+              field.type === "year"
+                ? Number(person.details[field.key])
+                : person.details[field.key],
+            ]),
+        ),
+        id_card_path: idCard?.path ?? null,
+      });
+    }
+    const { data, error } = await tedxSchema().rpc("submit_booking", {
+      booking: hold.booking,
+      attendees,
       payment_utr: utr,
       payment_receipt_path: receiptFile.path,
       payment_receipt_sha256: receiptFile.checksum,
-      attendee_id_card_path: idCardFile?.path ?? null,
     });
     if (error) throw error;
-    setHold(null);
     const result = data?.[0]?.registration_status ?? "registered";
-    setStatus(result);
+    const firstNew = hold.seats[0].id;
+    const count = people.length;
+    setPasses(await loadPasses().catch(() => passes));
+    setHold(null);
+    setPeople([newPerson(1)]);
+    setReceipt(null);
+    setUtr("");
+    uploads.current.clear();
     announceTicket();
+    window.scrollTo({ top: 0, behavior: "smooth" });
     if (result === "registered")
-      toast.success("You’re registered", {
-        description: "Your ticket is ready.",
-        action: { label: "View ticket", onClick: showTickets },
+      toast.success(count > 1 ? `${count} tickets booked` : "Ticket booked", {
+        description: count > 1 ? "They are ready." : "It is ready.",
+        action: { label: "View", onClick: () => showTickets(firstNew) },
       });
     else
       toast.warning("Registration not confirmed", {
@@ -274,13 +404,17 @@ export default function RegistrationFlow() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !ticket) return;
+    if (busy) return;
+    if (hasRepeatedName()) {
+      toast.error("Each ticket needs a different person’s name");
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
-      await (hold ? register() : reserve());
+      await (paying ? register() : reserve());
     } catch (cause) {
-      toast.error(hold ? "Registration failed" : "Seat could not be held", {
+      toast.error(paying ? "Registration failed" : "Seats could not be held", {
         description: errorText(cause, "Something went wrong. Please try again."),
       });
     } finally {
@@ -288,178 +422,65 @@ export default function RegistrationFlow() {
     }
   }
 
-  function typeTiles() {
+  function bookedTickets() {
     return (
-      <fieldset className="my-7 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3.5">
-        <legend className="mb-3 text-[#e4dfdf]">I am</legend>
-        {tickets.map((item) => {
-          const itemPrice = priceOf(item);
-          return (
-            <label
-              className="grid cursor-pointer gap-2 rounded-lg border border-edge-strong bg-card px-3.5 py-[22px] text-center text-cream transition-[background-color,border-color] duration-150 hover:bg-[#221c1d] active:bg-[#0b0909] has-checked:border-tedx has-checked:bg-[#2a0d14] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-rose has-disabled:cursor-not-allowed not-has-checked:has-disabled:opacity-45"
-              key={item.id}
-            >
-              <input
-                className="pointer-events-none absolute opacity-0"
-                checked={item.id === ticket?.id}
-                disabled={Boolean(hold)}
-                name="ticket-type"
-                onChange={() => chooseType(item.id)}
-                type="radio"
-                value={item.id}
-              />
-              <strong className="text-[20px]">{item.label}</strong>
-              <span className="font-bold text-rose">
-                {itemPrice === undefined
-                  ? "Price coming soon"
-                  : `₹${Number(itemPrice)}`}
-              </span>
-            </label>
-          );
-        })}
-      </fieldset>
-    );
-  }
-
-  function personFields() {
-    return (
-      <>
-        <label className={labelText}>
-          Name
-          <input
-            className={input}
-            maxLength={160}
-            onChange={(event) => setName(event.target.value)}
-            required
-            value={name}
-          />
-        </label>
-        <label className={labelText}>
-          Email
-          <input
-            className={input}
-            readOnly
-            type="email"
-            value={user?.email ?? ""}
-          />
-        </label>
-        <label className={labelText}>
-          Contact number
-          <input
-            className={input}
-            onChange={(event) => setPhone(event.target.value)}
-            pattern="[+0-9][0-9 \(\)\-]{6,24}"
-            required
-            title="Use digits, for example +91 98765 43210"
-            type="tel"
-            value={phone}
-          />
-        </label>
-        {ticket.fields.map((field) => {
-          const shared = {
-            required: field.required,
-            value: details[field.key] ?? "",
-            onChange: (
-              event: React.ChangeEvent<HTMLInputElement>,
-            ) => setDetails({ ...details, [field.key]: event.target.value }),
-          };
-          return (
-            <label className={labelText} key={field.key}>
-              {field.label}
-              {field.type === "select" ? (
-                <Dropdown
-                  className={`${inputLook} text-white`}
-                  label={field.label}
-                  onChange={(option) =>
-                    setDetails({ ...details, [field.key]: option })
-                  }
-                  options={[
-                    ...(field.required ? [] : [{ value: "", label: "Choose" }]),
-                    ...(field.options ?? []).map((option) => ({
-                      value: option,
-                      label: option,
-                    })),
-                  ]}
-                  required={field.required}
-                  value={details[field.key] ?? ""}
-                />
-              ) : field.type === "year" ? (
-                <input
-                  {...shared}
-                  className={input}
-                  max={field.max}
-                  min={field.min}
-                  type="number"
-                />
-              ) : (
-                <input
-                  {...shared}
-                  className={input}
-                  maxLength={field.max}
-                  minLength={field.min}
-                />
-              )}
-            </label>
-          );
-        })}
-        {ticket.needs_id_card && (
-          <label className={labelText}>
-            ID card photo
-            <input
-              accept={imageTypes}
-              className={fileInput}
-              key={ticket.id}
-              onChange={(event) => setIdCard(event.target.files?.[0] ?? null)}
-              required={!idCard}
-              type="file"
-            />
-          </label>
-        )}
-        <label className={labelText}>
-          Food preference
-          <Dropdown
-            className={`${inputLook} text-white`}
-            label="Food preference"
-            onChange={setFood}
-            options={[
-              { value: "Not selected", label: "Not selected" },
-              { value: "veg", label: "Veg" },
-              { value: "non-veg", label: "Non-veg" },
-            ]}
-            value={food}
-          />
-        </label>
-        <label className="flex items-center gap-2.5">
-          <input
-            checked={fasting}
-            className="my-[3px] mr-[3px] ml-1"
-            onChange={(event) => setFasting(event.target.checked)}
-            type="checkbox"
-          />
-          I am fasting
-        </label>
-      </>
+      <section aria-label="Your tickets" className="my-7">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4">
+          {booked.map((pass, index) => (
+            <li key={pass.id}>
+              <button
+                aria-label={`View ticket ${index + 1}, ${pass.name}`}
+                className="group flex h-full w-full overflow-hidden rounded-[10px] border border-edge-strong bg-card text-left transition-[border-color,background-color] duration-150 hover:border-tedx hover:bg-[#221c1d] active:bg-[#0b0909] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
+                onClick={() => showTickets(pass.id)}
+                type="button"
+              >
+                <span className="relative grid w-20 shrink-0 place-items-center border-r-2 border-dashed border-page bg-[#b90020] py-5 text-center text-white before:absolute before:-top-2.5 before:-right-[11px] before:size-5 before:rounded-full before:bg-page after:absolute after:-right-[11px] after:-bottom-2.5 after:size-5 after:rounded-full after:bg-page">
+                  <span>
+                    <span className="block text-[12px]">Ticket</span>
+                    <strong className="block text-[34px] leading-none">
+                      {index + 1}
+                    </strong>
+                  </span>
+                </span>
+                <span className="grid min-w-0 flex-1 gap-1 py-5 pr-4 pl-6 wrap-anywhere">
+                  <span className="text-[13px] text-ash">
+                    {pass.event_name}
+                  </span>
+                  <strong className="text-[20px]">{pass.name}</strong>
+                  <span className="text-mist">{pass.ticket_label}</span>
+                  <span className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px]">
+                    <span className="text-ash">{pass.ticket_code}</span>
+                    <span className="text-rose">View QR</span>
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
     );
   }
 
   function payment() {
     const minutes = Math.floor(timeLeft / 60);
     const seconds = String(timeLeft % 60).padStart(2, "0");
+    const seats = people.length > 1 ? "seats are" : "seat is";
     return (
       <>
         <h2 className="mt-2 mb-5 text-[30px] font-bold" ref={scrollToPayment}>
           Payment
         </h2>
         <p
-          className="mt-[34px] mb-[22px] flex items-center justify-between gap-4 border border-[#333] px-[18px] py-[15px] text-[#d4cece] max-[520px]:flex-col max-[520px]:items-start"
+          className="mb-[22px] flex items-center justify-between gap-4 border border-[#333] px-[18px] py-[15px] text-[#d4cece] max-[520px]:flex-col max-[520px]:items-start"
           role="timer"
         >
           {timeLeft > 0
-            ? `Your seat is held for ${minutes}:${seconds}`
+            ? `Your ${seats} held for ${minutes}:${seconds}`
             : "Your hold has ended. If you have already paid, you can still register."}
         </p>
         <p className="my-4">
-          Amount: <strong>₹{Number(price)}</strong>
+          Amount: <strong>₹{total}</strong>
+          {people.length > 1 && ` for ${people.length} tickets, in one payment`}
         </p>
         {qrUrl && (
           <Image
@@ -499,7 +520,7 @@ export default function RegistrationFlow() {
             accept={imageTypes}
             className={fileInput}
             onChange={(event) => setReceipt(event.target.files?.[0] ?? null)}
-            required
+            required={!receipt}
             type="file"
           />
         </label>
@@ -515,6 +536,89 @@ export default function RegistrationFlow() {
     );
   }
 
+  function bookingForm() {
+    return (
+      <form className="mt-[26px] grid gap-[17px]" onSubmit={onSubmit}>
+        <label className={labelText}>
+          Email (used for all your tickets)
+          <input
+            className={input}
+            readOnly
+            type="email"
+            value={user?.email ?? ""}
+          />
+        </label>
+        {people.map((person, index) => (
+          <TicketForm
+            key={person.key}
+            locked={paying}
+            number={booked.length + index + 1}
+            onChange={(changes) => changePerson(person.key, changes)}
+            onRemove={
+              people.length > 1 && !paying
+                ? () =>
+                    setPeople(people.filter((item) => item.key !== person.key))
+                : undefined
+            }
+            person={person}
+            priceOf={priceOf}
+            ticket={ticketOf(person)}
+            tickets={tickets}
+          />
+        ))}
+        {!paying && people.length < canAdd && (
+          <button
+            className={`${secondaryButton} border-dashed`}
+            onClick={addPerson}
+            type="button"
+          >
+            Add more tickets
+          </button>
+        )}
+        {!paying && people.length >= canAdd && mostTickets > 1 && (
+          <p className="text-ash">
+            One account can have up to {mostTickets} tickets.
+          </p>
+        )}
+        {paying && payment()}
+        {!paying && total === undefined && (
+          <p className="my-4">Registration isn’t open yet.</p>
+        )}
+        {!paying && total !== undefined && (
+          <p className="flex items-baseline justify-between gap-4 border-t border-edge pt-4">
+            <span>
+              Total for {people.length}{" "}
+              {people.length > 1 ? "tickets" : "ticket"}
+            </span>
+            <strong className="text-[24px]">₹{total}</strong>
+          </p>
+        )}
+        <div className="flex flex-wrap gap-3">
+          <button
+            className={`${primaryButton} flex-1`}
+            disabled={busy || total === undefined}
+          >
+            {busy
+              ? "Please wait…"
+              : paying
+                ? "Register"
+                : "Continue to payment"}
+          </button>
+          {paying && (
+            <button
+              className={secondaryButton}
+              disabled={busy}
+              onClick={() => setChanging(true)}
+              type="button"
+            >
+              Change tickets
+            </button>
+          )}
+        </div>
+      </form>
+    );
+  }
+
   function body() {
     if (loading || ticketsLoading || (user && restoredFor !== user.id))
       return (
@@ -522,67 +626,65 @@ export default function RegistrationFlow() {
           Loading…
         </p>
       );
-    if (ticketsFailed)
+    if (!user && ticketsFailed)
       return (
         <p className="my-4" role="alert">
           Tickets could not be loaded.
         </p>
       );
-    if (user && status === "registered") {
-      return (
-        <div className={card}>
-          <h2 className="mt-2 mb-5 text-[30px] font-bold">You’re registered</h2>
-          <button className={primaryButton} onClick={showTickets} type="button">
-            View my ticket
-          </button>
-        </div>
-      );
-    }
-    if (user && status) {
-      return (
-        <div className={card}>
-          <p className="my-4">
-            {status === "refund_due"
-              ? "The seats filled up before your payment arrived. The team will contact you about a refund."
-              : "This account can’t register. Please contact the team."}
-          </p>
-        </div>
-      );
-    }
     if (!user) {
       return (
-        <>
-          {typeTiles()}
+        <div className="my-7 grid gap-7">
+          <TypeTiles
+            chosen={tickets.length ? ticketOf(people[0]).id : undefined}
+            group="ticket-type"
+            legend="I am"
+            onChoose={(ticketId) => changePerson(people[0].key, { ticketId })}
+            priceOf={priceOf}
+            tickets={tickets}
+          />
           <div className={card}>
             <p className="my-4">Sign in with Google to register.</p>
             <GoogleSignIn />
           </div>
-        </>
+        </div>
       );
     }
-    if (!ticket) return (
-        <p className="my-4">No tickets are available right now.</p>
-      );
     return (
-      <form className="mt-[26px] grid gap-[17px]" onSubmit={onSubmit}>
-        {typeTiles()}
-        {personFields()}
-        {hold && payment()}
-        {!hold && price === undefined && (
-          <p className="my-4">Registration isn’t open yet.</p>
+      <>
+        {booked.length > 0 && bookedTickets()}
+        {refundDue || blocked ? (
+          <div className={card}>
+            <p className="my-4">
+              {blocked
+                ? "This account can’t register. Please contact the team."
+                : "The seats filled up before your payment arrived. The team will contact you about a refund."}
+            </p>
+          </div>
+        ) : ticketsFailed ? (
+          <p className="my-4" role="alert">
+            Tickets could not be loaded.
+          </p>
+        ) : tickets.length === 0 ? (
+          <p className="my-4">No tickets are available right now.</p>
+        ) : canAdd <= 0 ? (
+          <p className="my-4">
+            You have booked all {mostTickets} tickets one account can have.
+          </p>
+        ) : (
+          <>
+            {booked.length > 0 && (
+              <h2 className="mt-12 text-[30px] font-bold">Buy more tickets</h2>
+            )}
+            {bookingForm()}
+          </>
         )}
-        <button
-          className={primaryButton}
-          disabled={busy || (!hold && price === undefined)}
-        >
-          {busy ? "Please wait…" : hold ? "Register" : "Continue to payment"}
-        </button>
-      </form>
+      </>
     );
   }
 
   return (
-    <PortalShell title="Register">
+    <PortalShell title={booked.length > 0 ? "Your tickets" : "Register"}>
       {body()}
       {message && (
         <p className="my-4 text-[#ff7d8d]" role="alert">

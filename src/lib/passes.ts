@@ -27,11 +27,15 @@ export function announceTicket() {
   window.dispatchEvent(new Event(ticketsChanged));
 }
 
-export function showTickets() {
-  window.dispatchEvent(new Event(openTickets));
+export function showTickets(id?: string) {
+  window.dispatchEvent(new CustomEvent(openTickets, { detail: id }));
 }
 
-export function onTicketEvents(changed: () => void, open: () => void) {
+export function onTicketEvents(
+  changed: () => void,
+  show: (id?: string) => void,
+) {
+  const open = (event: Event) => show((event as CustomEvent<string>).detail);
   window.addEventListener(ticketsChanged, changed);
   window.addEventListener(openTickets, open);
   return () => {

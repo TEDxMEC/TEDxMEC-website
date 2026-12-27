@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { toast } from "@/lib/toast";
 import { Dialog } from "@/components/Dialog";
+import { Slides } from "@/components/account/Slides";
 import { primaryButton } from "@/components/styles";
 import {
   downloadImage,
@@ -14,13 +15,19 @@ import {
 
 export function TicketsDialog({
   passes,
+  openId,
   onClose,
 }: {
   passes: Pass[];
+  openId?: string;
   onClose: () => void;
 }) {
   const [qrs, setQrs] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
+  const start = Math.max(
+    0,
+    passes.findIndex((pass) => pass.id === openId),
+  );
 
   useEffect(() => {
     let active = true;
@@ -55,33 +62,37 @@ export function TicketsDialog({
       onClose={onClose}
       title={passes.length > 1 ? "My tickets" : "My ticket"}
     >
-      {passes.map((pass) => (
-        <article
-          className="grid justify-items-center gap-2.5 text-center wrap-anywhere not-first:mt-6 not-first:border-t not-first:border-edge not-first:pt-6"
-          key={pass.id}
-        >
-          {qrs[pass.id] && (
-            <Image
-              alt={`Ticket QR code for ${pass.name}`}
-              className="h-auto w-[min(260px,100%)] rounded-md bg-white"
-              height={520}
-              src={qrs[pass.id]}
-              unoptimized
-              width={520}
-            />
-          )}
-          <h3 className="text-[1.17em] font-bold">{pass.name}</h3>
-          <p>{pass.ticket_label}</p>
-          <p className="text-[#c9c2c2]">{pass.ticket_code}</p>
-          <button
-            className={primaryButton}
-            onClick={() => void download(pass)}
-            type="button"
+      <Slides label="Tickets" start={start}>
+        {passes.map((pass) => (
+          <article
+            className="grid justify-items-center gap-2.5 text-center wrap-anywhere"
+            key={pass.id}
           >
-            Download ticket
-          </button>
-        </article>
-      ))}
+            {qrs[pass.id] ? (
+              <Image
+                alt={`Ticket QR code for ${pass.name}`}
+                className="h-auto w-[min(260px,100%)] rounded-md bg-white"
+                height={520}
+                src={qrs[pass.id]}
+                unoptimized
+                width={520}
+              />
+            ) : (
+              <div className="aspect-square w-[min(260px,100%)]" />
+            )}
+            <h3 className="text-[1.17em] font-bold">{pass.name}</h3>
+            <p>{pass.ticket_label}</p>
+            <p className="text-[#c9c2c2]">{pass.ticket_code}</p>
+            <button
+              className={primaryButton}
+              onClick={() => void download(pass)}
+              type="button"
+            >
+              Download ticket
+            </button>
+          </article>
+        ))}
+      </Slides>
       {message && (
         <p className="my-4" role="alert">
           {message}

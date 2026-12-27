@@ -4,6 +4,7 @@ import Image, { type StaticImageData } from "next/image";
 import { useRef } from "react";
 import { toast } from "@/lib/toast";
 import { Dialog } from "@/components/Dialog";
+import { Slides } from "@/components/account/Slides";
 import { primaryButton } from "@/components/styles";
 import { downloadImage, drawCertificate, type Pass } from "@/lib/passes";
 
@@ -56,44 +57,46 @@ export function CertificatesDialog({
       onClose={onClose}
       title={passes.length > 1 ? "My certificates" : "My certificate"}
     >
-      {passes.map((pass) => (
-        <article
-          className="grid justify-items-center gap-2.5 text-center wrap-anywhere not-first:mt-6 not-first:border-t not-first:border-edge not-first:pt-6"
-          key={pass.id}
-        >
-          <div
-            className="@container relative w-full bg-white"
-            ref={(element) => {
-              certificates.current[pass.id] = element;
-            }}
+      <Slides label="Certificates">
+        {passes.map((pass) => (
+          <article
+            className="grid justify-items-center gap-2.5 text-center wrap-anywhere"
+            key={pass.id}
           >
-            {background ? (
-              <Image
-                alt=""
-                className="block h-auto w-full"
-                src={background}
-                unoptimized
-              />
-            ) : (
-              <div className="aspect-[1600/1130] w-full" />
-            )}
-            <div className="absolute inset-0 flex items-start justify-center pt-[32%]">
-              <div className="w-full max-w-[70%] px-[2%] text-center font-serif text-[6cqw] leading-none text-black">
-                <span className="whitespace-nowrap" ref={shrinkToFit}>
-                  {pass.name}
-                </span>
+            <div
+              className="@container relative w-full bg-white"
+              ref={(element) => {
+                certificates.current[pass.id] = element;
+              }}
+            >
+              {background ? (
+                <Image
+                  alt=""
+                  className="block h-auto w-full"
+                  src={background}
+                  unoptimized
+                />
+              ) : (
+                <div className="aspect-[1600/1130] w-full" />
+              )}
+              <div className="absolute inset-0 flex items-start justify-center pt-[32%]">
+                <div className="w-full max-w-[70%] px-[2%] text-center font-serif text-[6cqw] leading-none text-black">
+                  <span className="whitespace-nowrap" ref={shrinkToFit}>
+                    {pass.name}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-          <button
-            className={primaryButton}
-            onClick={() => void download(pass)}
-            type="button"
-          >
-            Download certificate
-          </button>
-        </article>
-      ))}
+            <button
+              className={primaryButton}
+              onClick={() => void download(pass)}
+              type="button"
+            >
+              Download certificate
+            </button>
+          </article>
+        ))}
+      </Slides>
     </Dialog>
   );
 }

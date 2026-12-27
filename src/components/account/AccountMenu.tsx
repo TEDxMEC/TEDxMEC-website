@@ -22,6 +22,7 @@ function Account({ user }: { user: User }) {
   const [open, setOpen] = useState<"menu" | "tickets" | "certificates" | null>(
     null,
   );
+  const [openId, setOpenId] = useState<string>();
   const [canOpenAdmin, setCanOpenAdmin] = useState(false);
   const [brokenPhoto, setBrokenPhoto] = useState(false);
   const [message, setMessage] = useState("");
@@ -47,7 +48,11 @@ function Account({ user }: { user: User }) {
     void refresh();
     return onTicketEvents(
       () => void refresh(),
-      () => void refresh().then(() => setOpen("tickets")),
+      (id) =>
+        void refresh().then(() => {
+          setOpenId(id);
+          setOpen("tickets");
+        }),
     );
   }, []);
 
@@ -132,7 +137,10 @@ function Account({ user }: { user: User }) {
           )}
           <button
             className={menuItem}
-            onClick={() => setOpen("tickets")}
+            onClick={() => {
+              setOpenId(undefined);
+              setOpen("tickets");
+            }}
             type="button"
           >
             {tickets.length > 1 ? "My tickets" : "My ticket"}
@@ -166,7 +174,11 @@ function Account({ user }: { user: User }) {
         </div>
       )}
       {open === "tickets" && (
-        <TicketsDialog onClose={() => setOpen(null)} passes={tickets} />
+        <TicketsDialog
+          onClose={() => setOpen(null)}
+          openId={openId}
+          passes={tickets}
+        />
       )}
       {open === "certificates" && (
         <CertificatesDialog

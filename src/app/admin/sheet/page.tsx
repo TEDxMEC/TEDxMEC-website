@@ -51,6 +51,7 @@ import {
 
 type Registration = {
   id: string;
+  booking_id: string;
   version: number;
   checked_in_at: string | null;
   name: string;
@@ -119,7 +120,7 @@ export default function AdminSheet() {
         db
           .from("registrations")
           .select(
-            "id,version,name,email,phone,food_pref,fasting,status,payment_check,amount,utr,ticket_code,receipt_path,id_card_path,custom,created_at,checked_in_at,ticket_type:ticket_types(label)",
+            "id,booking_id,version,name,email,phone,food_pref,fasting,status,payment_check,amount,utr,ticket_code,receipt_path,id_card_path,custom,created_at,checked_in_at,ticket_type:ticket_types(label)",
           )
           .order("created_at", { ascending: false }),
         db
@@ -169,6 +170,13 @@ export default function AdminSheet() {
     return textMatch && matchesView(row, filter);
   });
   const openRow = rows.find((row) => row.id === openId);
+  const paidTogether = rows.filter(
+    (row) => row.booking_id === openRow?.booking_id && row.amount !== null,
+  );
+  const paidTotal = paidTogether.reduce(
+    (total, row) => total + Number(row.amount),
+    0,
+  );
 
   async function update(row: Registration, changes: Record<string, unknown>) {
     const id = toast.loading("Saving…");
@@ -331,6 +339,14 @@ export default function AdminSheet() {
             ? null
             : `₹${Number(openRow.amount).toFixed(2)}`,
         ],
+        ...(paidTogether.length > 1
+          ? [
+              [
+                "Paid together",
+                `₹${paidTotal.toFixed(2)} for ${paidTogether.length} tickets: ${paidTogether.map((row) => row.name).join(", ")}`,
+              ] as [string, string],
+            ]
+          : []),
         ["UTR", openRow.utr],
         ["Registered at", new Date(openRow.created_at).toLocaleString()],
         [
