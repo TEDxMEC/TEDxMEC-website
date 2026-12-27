@@ -18,6 +18,7 @@ import { tedxSchema } from "@/lib/supabase/browser";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
+import { useNotes } from "@/lib/useNotes";
 import {
   columnsFor,
   deleteCustomColumn,
@@ -29,6 +30,7 @@ import {
   AdminGrid,
   customGridColumns,
   exportCsv,
+  notesColumn,
   type GridColumn,
 } from "@/components/admin/AdminGrid";
 import {
@@ -45,7 +47,6 @@ type Attendee = {
   id: string;
   user_id: string | null;
   role: Role;
-  registrationId: string | null;
   version: number;
   name: string;
   email: string;
@@ -58,14 +59,7 @@ type Attendee = {
   custom: Record<string, unknown>;
 };
 
-type Staff = {
-  user_id: string;
-  email: string;
-  full_name: string;
-  role: Role;
-  ticket_code: string | null;
-  checked_in_at: string | null;
-};
+type Staff = { user_id: string; email: string; role: Role };
 
 const people: { role: Role; label: string }[] = [
   { role: "participant", label: "Participants" },
@@ -73,50 +67,15 @@ const people: { role: Role; label: string }[] = [
   { role: "admin", label: "Admins" },
 ];
 
-function combine(
-  registrations: Omit<Attendee, "role" | "registrationId">[],
-  staff: Staff[],
-) {
-  const left = new Map(registrations.map((row) => [row.id, row]));
-  const staffRows = staff.map((person): Attendee => {
-    const ticket =
-      registrations.find((row) => row.user_id === person.user_id) ??
-      registrations.find(
-        (row) =>
-          !row.user_id &&
-          row.email.toLowerCase() === person.email.toLowerCase(),
-      );
-    if (ticket) left.delete(ticket.id);
-    const paid = ticket?.status === "registered" ? ticket : null;
-    return {
-      id: person.user_id,
-      user_id: person.user_id,
-      role: person.role,
-      registrationId: ticket?.id ?? null,
-      version: ticket?.version ?? 0,
-      name: person.full_name || ticket?.name || person.email,
-      email: person.email,
-      phone: ticket?.phone ?? null,
-      status: "registered",
-      food_pref: ticket?.food_pref ?? "Not selected",
-      checked_in_at: paid?.checked_in_at ?? person.checked_in_at,
-      ticket_code: paid?.ticket_code ?? person.ticket_code,
-      ticket_type: paid?.ticket_type ?? {
-        label: person.role === "admin" ? "Admin" : "Volunteer",
-      },
-      custom: ticket?.custom ?? {},
-    };
+function withRoles(registrations: Omit<Attendee, "role">[], staff: Staff[]) {
+  return registrations.map((row): Attendee => {
+    const person = staff.find((item) =>
+      row.user_id
+        ? item.user_id === row.user_id
+        : item.email.toLowerCase() === row.email.toLowerCase(),
+    );
+    return { ...row, role: person?.role ?? "participant" };
   });
-  const participants = [...left.values()].map(
-    (row): Attendee => ({
-      ...row,
-      role: "participant",
-      registrationId: row.id,
-    }),
-  );
-  return [...participants, ...staffRows].sort((first, second) =>
-    first.name.localeCompare(second.name),
-  );
 }
 
 const views = [
@@ -137,6 +96,7 @@ export default function AdminAttendees() {
     recall("attendees.rows", []),
   );
   const [role, setRole] = useState(() => recall("attendees.role", ""));
+  const { notes, refreshNotes, saveNote } = useNotes("registrations");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [customColumns, setCustomColumns] = useState<CustomColumn[]>(() =>
@@ -172,7 +132,7 @@ export default function AdminAttendees() {
         .limit(1000),
       tedxSchema()
         .from("profiles")
-        .select("user_id,email,full_name,role,ticket_code,checked_in_at")
+        .select("user_id,email,role")
         .in("role", ["volunteer", "admin"]),
       tedxSchema()
         .from("settings")
@@ -187,7 +147,7 @@ export default function AdminAttendees() {
       setRows(
         remember(
           "attendees.rows",
-          combine(
+          withRoles(
             (rowsResult.data ?? []) as unknown as Attendee[],
             (staffResult.data ?? []) as Staff[],
           ),
@@ -217,13 +177,9 @@ export default function AdminAttendees() {
   }, []);
 
   async function update(row: Attendee, changes: Record<string, unknown>) {
-    if (!row.registrationId)
-      return void toast.info("This can’t be saved yet", {
-        description: `${row.name} has not filled in a registration.`,
-      });
     const id = toast.loading("Saving…");
     const { error } = await tedxSchema().rpc("admin_update_registration", {
-      registration: row.registrationId,
+      registration: row.id,
       expected_version: row.version,
       changes,
     });
@@ -359,6 +315,7 @@ export default function AdminAttendees() {
         </span>
       ),
     },
+    notesColumn(notes, (row) => row.id, isAdmin ? saveNote : undefined),
     ...customGridColumns<Attendee>(
       customColumns,
       isAdmin
@@ -436,7 +393,11 @@ export default function AdminAttendees() {
             </button>
           </>
         )}
-        <AdminRefresh onRefresh={refresh} />
+        <AdminRefresh
+          onRefresh={async () => {
+            await Promise.all([refresh(), refreshNotes()]);
+          }}
+        />
         {isAdmin && (
           <button className={adminButton} onClick={() => setShowAdd(true)}>
             <LuPlus aria-hidden="true" size={14} />

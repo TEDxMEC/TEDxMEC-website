@@ -21,6 +21,7 @@ import AdminShell from "@/components/admin/AdminShell";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
+import { useNotes } from "@/lib/useNotes";
 import {
   columnsFor,
   deleteCustomColumn,
@@ -32,6 +33,7 @@ import {
   AdminGrid,
   customGridColumns,
   exportCsv,
+  notesColumn,
   type GridColumn,
 } from "@/components/admin/AdminGrid";
 import {
@@ -98,6 +100,7 @@ export default function AdminSheet() {
   const [columns, setColumns] = useState<CustomColumn[]>(() =>
     recall("registrations.columns", []),
   );
+  const { notes, refreshNotes, saveNote } = useNotes("registrations");
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
@@ -299,6 +302,7 @@ export default function AdminSheet() {
       value: (row) => row.utr,
       save: (row, utr) => void update(row, { utr }),
     },
+    notesColumn(notes, (row) => row.id, saveNote),
     ...customGridColumns<Registration>(
       columns,
       (row, custom) => void update(row, { custom }),
@@ -382,7 +386,11 @@ export default function AdminSheet() {
           <LuDownload aria-hidden="true" size={14} />
           {selected.length > 0 ? `Export ${selected.length}` : "Export CSV"}
         </button>
-        <AdminRefresh onRefresh={refresh} />
+        <AdminRefresh
+          onRefresh={async () => {
+            await Promise.all([refresh(), refreshNotes()]);
+          }}
+        />
         <button className={adminButton} onClick={() => setShowAdd(true)}>
           <LuPlus aria-hidden="true" size={14} />
           Add row

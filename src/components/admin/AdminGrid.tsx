@@ -32,6 +32,7 @@ import { adminIconButton } from "@/components/admin/AdminPrimitives";
 import { AdminGridHeader } from "@/components/admin/AdminGridHeader";
 import { Dropdown } from "@/components/Dropdown";
 import type { CustomColumn } from "@/lib/customColumns";
+import type { Notes } from "@/lib/useNotes";
 
 ModuleRegistry.registerModules([
   CellStyleModule,
@@ -125,6 +126,21 @@ export function exportCsv<Row>(
   anchor.download = `tedxmec-${name}.csv`;
   anchor.click();
   URL.revokeObjectURL(url);
+}
+
+export function notesColumn<Row>(
+  notes: Notes,
+  noteId: (row: Row) => string,
+  save?: (rowId: string, note: string) => Promise<void>,
+): GridColumn<Row> {
+  return {
+    key: "additional_notes",
+    label: "additional_notes",
+    type: "text",
+    width: 260,
+    value: (row) => notes[noteId(row)] ?? "",
+    save: save && ((row, note) => void save(noteId(row), note)),
+  };
 }
 
 export function customGridColumns<

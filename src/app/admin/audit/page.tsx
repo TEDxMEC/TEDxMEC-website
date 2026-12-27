@@ -7,7 +7,13 @@ import AdminShell from "@/components/admin/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
-import { AdminGrid, exportCsv, type GridColumn } from "@/components/admin/AdminGrid";
+import { useNotes } from "@/lib/useNotes";
+import {
+  AdminGrid,
+  exportCsv,
+  notesColumn,
+  type GridColumn,
+} from "@/components/admin/AdminGrid";
 import {
   AdminBadge,
   AdminDrawer,
@@ -32,6 +38,7 @@ export default function AdminAudit() {
   const [rows, setRows] = useState<AuditRow[]>(() =>
     recall("audit.rows", []),
   );
+  const { notes, refreshNotes, saveNote } = useNotes("audit_log");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(!isRemembered("audit.rows"));
   const [query, setQuery] = useState("");
@@ -121,6 +128,7 @@ export default function AdminAudit() {
       width: 300,
       value: (row) => row.actor_id,
     },
+    notesColumn(notes, (row) => String(row.id), saveNote),
   ];
 
   return (
@@ -162,7 +170,11 @@ export default function AdminAudit() {
           <LuDownload aria-hidden="true" size={14} />
           {selected.length > 0 ? `Export ${selected.length}` : "Export CSV"}
         </button>
-        <AdminRefresh onRefresh={refresh} />
+        <AdminRefresh
+          onRefresh={async () => {
+            await Promise.all([refresh(), refreshNotes()]);
+          }}
+        />
       </AdminToolbar>
       <AdminNotice>{message}</AdminNotice>
       <AdminGrid

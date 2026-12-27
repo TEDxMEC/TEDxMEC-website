@@ -122,8 +122,7 @@ export default function RegistrationFlow() {
       setName(String(profile?.full_name ?? profile?.name ?? ""));
       setStatus(
         passes.find(
-          (pass) =>
-            !["removed", "started", "volunteer", "admin"].includes(pass.status),
+          (pass) => pass.status !== "removed" && pass.status !== "started",
         )?.status ?? "",
       );
       if (held.data) {
