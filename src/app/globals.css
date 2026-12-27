@@ -220,6 +220,17 @@ body { overflow: visible; }
 .home-section a:not(.portal-button) { color: #dedada; }
 footer.home-section { min-height: 30vh; border-bottom: 0; }
 
+.ticket-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 340px)); justify-content: center; gap: 24px; width: min(100%, 1100px); }
+.ticket-tile { display: flex; flex-direction: column; align-items: flex-start; padding: 32px; border: 1px solid #2c2c2c; border-radius: 10px; background: #141414; font-synthesis: weight; text-align: left; }
+.ticket-tile-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 28px; border-radius: 8px; background: #2b2b2b; }
+.ticket-tile h3 { margin: 0 0 10px; font-size: 22px; overflow-wrap: anywhere; }
+.ticket-tile p { margin: 0 0 28px; color: #b3b3ba; line-height: 40px; }
+.ticket-tile p strong { color: #fff; font-size: 38px; letter-spacing: -1px; }
+.home-section a.ticket-tile-button { display: grid; place-items: center; width: 100%; min-height: 46px; margin-top: auto; padding: 10px 12px; border-radius: 6px; color: #fff; background: #2b2b2b; font-size: 14px; font-weight: 700; letter-spacing: .05em; text-align: center; text-decoration: none; text-transform: uppercase; overflow-wrap: anywhere; transition: background-color 150ms; }
+.home-section a.ticket-tile-button:hover { background: #3d3d3d; }
+.home-section a.ticket-tile-button:active { background: #1c1c1c; }
+.home-section a.ticket-tile-button:focus-visible { outline: 2px solid #ff4964; outline-offset: 2px; }
+
 .type-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 28px 0; padding: 0; border: 0; }
 .type-tiles legend { margin-bottom: 12px; padding: 0; color: #e4dfdf; }
 .type-tile { display: grid; gap: 8px; padding: 22px 14px; border: 1px solid #343030; border-radius: 8px; color: #f7f4f2; background: #111010; text-align: center; cursor: pointer; transition: background-color 150ms, border-color 150ms; }

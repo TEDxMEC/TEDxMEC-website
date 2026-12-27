@@ -11,9 +11,9 @@ import { announceTicket, loadPasses, showTickets } from "@/lib/passes";
 import {
   compressUpload,
   openPhase,
-  type SalePhase,
   type TicketType,
 } from "@/lib/registration";
+import { useTickets } from "@/lib/useTickets";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 
 type SaleConfig = {
@@ -25,6 +25,7 @@ type SaleConfig = {
 
 type Hold = { registration_id: string; phase: string; expires_at: string };
 
+const chosenTicket = "tedx-chosen-ticket";
 const imageTypes = "image/jpeg,image/png,image/webp";
 
 async function checksum(file: File) {
@@ -47,13 +48,20 @@ export default function RegistrationFlow() {
   const searchParams = useSearchParams();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tickets, setTickets] = useState<TicketType[]>([]);
-  const [phases, setPhases] = useState<SalePhase[]>([]);
   const [config, setConfig] = useState<SaleConfig | null>(null);
   const [status, setStatus] = useState("");
   const [restoredFor, setRestoredFor] = useState("");
-  const [ticketId, setTicketId] = useState(searchParams.get("ticket") ?? "");
+  const [ticketId, setTicketId] = useState(
+    () =>
+      searchParams.get("ticket") ?? sessionStorage.getItem(chosenTicket) ?? "",
+  );
   const [hold, setHold] = useState<Hold | null>(null);
+  const {
+    tickets,
+    phases,
+    loading: ticketsLoading,
+    failed: ticketsFailed,
+  } = useTickets(Boolean(hold));
   const [timeLeft, setTimeLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -75,26 +83,14 @@ export default function RegistrationFlow() {
       },
     );
     async function load() {
-      const db = tedxSchema();
-      const [session, types, openPhases, sale] = await Promise.all([
+      const [session, sale] = await Promise.all([
         supabaseBrowser().auth.getSession(),
-        db
-          .from("ticket_types")
-          .select("id,label,fields,needs_id_card,prices,active,sort_order")
-          .eq("active", true)
-          .order("sort_order"),
-        db
-          .from("sale_phases")
-          .select("id,name,opens_at,closes_at,max_limit,force_closed")
-          .eq("force_closed", false),
-        db.rpc("public_sale_config"),
+        tedxSchema().rpc("public_sale_config"),
       ]);
       if (!active) return;
-      const error = types.error ?? openPhases.error ?? sale.error;
-      if (error) setMessage(errorText(error, "Registration is unavailable"));
+      if (sale.error)
+        setMessage(errorText(sale.error, "Registration is unavailable"));
       setUser(session.data.session?.user ?? null);
-      setTickets((types.data ?? []) as TicketType[]);
-      setPhases((openPhases.data ?? []) as SalePhase[]);
       setConfig((sale.data?.[0] ?? null) as SaleConfig | null);
       setLoading(false);
     }
@@ -151,6 +147,10 @@ export default function RegistrationFlow() {
       active = false;
     };
   }, [userId]);
+
+  useEffect(() => {
+    if (ticketId) sessionStorage.setItem(chosenTicket, ticketId);
+  }, [ticketId]);
 
   useEffect(() => {
     if (!hold) return;
@@ -481,8 +481,10 @@ export default function RegistrationFlow() {
   }
 
   function body() {
-    if (loading || (user && restoredFor !== user.id))
+    if (loading || ticketsLoading || (user && restoredFor !== user.id))
       return <p role="status">Loading…</p>;
+    if (ticketsFailed)
+      return <p role="alert">Tickets could not be loaded.</p>;
     if (user && status === "registered") {
       return (
         <div className="portal-card">
