@@ -20,7 +20,14 @@
   border-bottom: 1px solid #292727;
 }
 
-.portal-header nav { gap: 26px; }
+.portal-header nav { gap: 6px; }
+.portal-header nav a {
+  padding: 8px 12px;
+  border-radius: 3px;
+  transition: background-color 150ms;
+}
+.portal-header nav a:hover { background: #2a2222; }
+.portal-header nav a:active { background: #160d0f; }
 .portal-header a,
 .portal-footer a { color: #dedada; text-decoration: none; }
 .portal-header a:hover,
@@ -51,7 +58,8 @@
 .portal-message { color: #c9c2c2; }
 .portal-error { color: #ff7d8d; }
 .portal-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 11px 18px; border: 1px solid #eb0028; border-radius: 3px; color: white; background: #b90020; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
-.portal-button:hover { background: #eb0028; }
+.portal-button:hover:not(:disabled) { background: #eb0028; }
+.portal-button:active:not(:disabled) { background: #7d0016; }
 .portal-button:disabled { opacity: .5; cursor: not-allowed; }
 .portal-signin { margin-top: 40px; padding-top: 24px; border-top: 1px solid #292727; }
 .portal-form { display: grid; gap: 17px; margin-top: 26px; }
@@ -60,14 +68,16 @@
 .portal-label select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #4a4545; border-radius: 3px; color: #fff; background: #0b0b0b; font: inherit; }
 .portal-label input[type="file"] { padding: 9px; }
 .portal-check { display: flex; gap: 10px; align-items: center; }
-.portal-inline { margin-left: 8px; border: 0; color: #ff4964; background: transparent; font: inherit; cursor: pointer; }
+.portal-inline { margin-left: 8px; padding: 4px 10px; border: 0; border-radius: 3px; color: #ff4964; background: transparent; font: inherit; cursor: pointer; }
+.portal-inline:hover { background: #3a1820; }
+.portal-inline:active { background: #1d0a0f; }
 .payment-qr { display: block; width: min(240px, 100%); height: auto; margin: 18px auto; background: white; }
 .pass-card { margin: 18px 0; }
 .portal-footer { min-height: 72px; gap: 16px; border-top: 1px solid #292727; color: #989292; font-size: 13px; }
 
 @media (max-width: 520px) {
   .portal-header { min-height: 70px; }
-  .portal-header nav { gap: 14px; font-size: 13px; }
+  .portal-header nav { gap: 2px; font-size: 13px; }
   .portal-content { padding-top: 50px; }
   .portal-status { align-items: flex-start; flex-direction: column; }
   .ticket-card,

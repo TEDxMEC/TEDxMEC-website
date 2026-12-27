@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { LuDownload, LuRefreshCw, LuScrollText, LuTable2 } from "react-icons/lu";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { watchTedxTable } from "@/lib/realtime";
+import { AdminGrid, exportCsv, type GridColumn } from "@/components/AdminGrid";
 import {
-  AdminPageTitle,
-  adminButton,
-  adminTable,
-  adminTd,
-  adminTh,
+  AdminBadge,
+  AdminDrawer,
+  AdminNotice,
+  AdminToolbar,
+  adminIconButton,
+  adminSecondaryButton,
 } from "@/components/AdminPrimitives";
 
 type AuditRow = {
@@ -27,6 +30,12 @@ type AuditRow = {
 export default function AdminAudit() {
   const [rows, setRows] = useState<AuditRow[]>([]);
   const [message, setMessage] = useState("Loading audit log…");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [table, setTable] = useState<string | null>(null);
+  const [openEntry, setOpenEntry] = useState<AuditRow | null>(null);
+  const closeEntry = useCallback(() => setOpenEntry(null), []);
+
   async function refresh() {
     const { data, error } = await tedxSchema()
       .from("audit_log")
@@ -53,79 +62,136 @@ export default function AdminAudit() {
       stop();
     };
   }, []);
+  const tables = [...new Set(rows.map((row) => row.table_name))].sort();
+  const visible = rows.filter(
+    (row) =>
+      (table === null || row.table_name === table) &&
+      `${row.action} ${row.table_name} ${row.row_id} ${row.actor_id ?? "system"} ${row.actor_role ?? ""}`
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+  );
+
+  const columns: GridColumn<AuditRow>[] = [
+    {
+      key: "at",
+      label: "at",
+      type: "timestamp",
+      width: 240,
+      value: (row) => row.at,
+      cell: (row) => new Date(row.at).toLocaleString(),
+    },
+    {
+      key: "action",
+      label: "action",
+      type: "text",
+      width: 140,
+      value: (row) => row.action,
+      cell: (row) => <AdminBadge>{row.action}</AdminBadge>,
+    },
+    {
+      key: "table",
+      label: "table_name",
+      type: "text",
+      width: 180,
+      value: (row) => row.table_name,
+    },
+    {
+      key: "row",
+      label: "row_id",
+      type: "text",
+      width: 300,
+      value: (row) => row.row_id,
+    },
+    {
+      key: "role",
+      label: "actor_role",
+      type: "text",
+      width: 160,
+      value: (row) => row.actor_role ?? "system",
+    },
+    {
+      key: "actor",
+      label: "actor_id",
+      type: "uuid",
+      width: 300,
+      value: (row) => row.actor_id,
+    },
+  ];
+
   return (
-    <AdminShell>
-      <div className="space-y-5">
-        <AdminPageTitle
-          title="Audit log"
-          action={
-            <button className={adminButton} onClick={() => void refresh()}>
-              Refresh
-            </button>
+    <AdminShell
+      panel={{
+        title: "Audit log",
+        items: [null, ...tables].map((name) => ({
+          label: name ?? "All changes",
+          icon: name ? LuTable2 : LuScrollText,
+          active: table === name,
+          count: rows.filter((row) => name === null || row.table_name === name)
+            .length,
+          onSelect: () => {
+            setTable(name);
+            setSelected([]);
+          },
+        })),
+      }}
+    >
+      <AdminToolbar
+        onQuery={setQuery}
+        placeholder="Filter by action, table, row…"
+        query={query}
+      >
+        <button
+          className={adminSecondaryButton}
+          onClick={() =>
+            exportCsv(
+              "audit-log",
+              columns,
+              selected.length > 0
+                ? visible.filter((row) => selected.includes(String(row.id)))
+                : visible,
+            )
           }
-        />
-        <p className="text-xs text-zinc-500">
-          Entries are written by database triggers and cannot be edited through
-          this view.
-        </p>
-        {message && (
-          <p
-            className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-400"
-            role="status"
-          >
-            {message}
-          </p>
-        )}
-        <div className="overflow-x-auto rounded-md border border-zinc-800">
-          <table className={`${adminTable} min-w-[980px]`}>
-            <thead>
-              <tr>
-                {[
-                  "Time",
-                  "Actor",
-                  "Role",
-                  "Action",
-                  "Table",
-                  "Row",
-                  "Change",
-                ].map((heading) => (
-                  <th className={adminTh} key={heading}>
-                    {heading}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr className="hover:bg-zinc-900/60" key={row.id}>
-                  <td className={adminTd}>
-                    {new Date(row.at).toLocaleString()}
-                  </td>
-                  <td className={adminTd}>{row.actor_id ?? "system"}</td>
-                  <td className={adminTd}>{row.actor_role ?? "system"}</td>
-                  <td className={adminTd}>{row.action}</td>
-                  <td className={adminTd}>{row.table_name}</td>
-                  <td className={adminTd}>{row.row_id}</td>
-                  <td className={adminTd}>
-                    <details className="max-w-md">
-                      <summary className="cursor-pointer text-rose-300">
-                        View
-                      </summary>
-                      <pre className="mt-2 max-h-72 overflow-auto rounded bg-black p-3 text-[11px] text-zinc-400">
-                        {JSON.stringify(
-                          { old: row.old_data, new: row.new_data },
-                          null,
-                          2,
-                        )}
-                      </pre>
-                    </details>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        >
+          <LuDownload aria-hidden="true" size={14} />
+          {selected.length > 0 ? `Export ${selected.length}` : "Export CSV"}
+        </button>
+        <button
+          aria-label="Refresh"
+          className={adminIconButton}
+          onClick={() => void refresh()}
+        >
+          <LuRefreshCw aria-hidden="true" size={14} />
+        </button>
+      </AdminToolbar>
+      <AdminNotice>{message}</AdminNotice>
+      <AdminGrid
+        columns={columns}
+        empty={message ? "" : "No changes recorded"}
+        name="audit-log"
+        onOpen={setOpenEntry}
+        onSelect={setSelected}
+        rowId={(row) => String(row.id)}
+        rows={visible}
+        selected={selected}
+      />
+      {openEntry && (
+        <AdminDrawer
+          onClose={closeEntry}
+          title={`${openEntry.action} on ${openEntry.table_name}`}
+        >
+          {[
+            { label: "Before", data: openEntry.old_data },
+            { label: "After", data: openEntry.new_data },
+          ].map((item) => (
+            <div className="border-b border-line p-5" key={item.label}>
+              <h3 className="mb-2 font-medium">{item.label}</h3>
+              <pre className="overflow-x-auto rounded-md border border-line bg-surface p-3 font-code text-xs text-fg-light">
+                {item.data ? JSON.stringify(item.data, null, 2) : "NULL"}
+              </pre>
+            </div>
+          ))}
+        </AdminDrawer>
+      )}
     </AdminShell>
   );
 }

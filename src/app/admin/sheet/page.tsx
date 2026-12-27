@@ -1,25 +1,44 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import AdminShell from "@/components/AdminShell";
+import { useCallback, useEffect, useState } from "react";
 import {
-  compressUpload,
-  openPhase,
-  type SalePhase,
-  type TicketType,
-} from "@/lib/registration";
+  LuBan,
+  LuCircleCheck,
+  LuColumns3,
+  LuDownload,
+  LuPlus,
+  LuReceipt,
+  LuRefreshCw,
+  LuTable2,
+  LuTicket,
+  LuTrash2,
+  LuTriangleAlert,
+} from "react-icons/lu";
+import type { IconType } from "react-icons";
+import AdminShell from "@/components/AdminShell";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 import { watchTedxTable } from "@/lib/realtime";
+import { columnsFor, type CustomColumn } from "@/lib/customColumns";
+import { AdminColumns } from "@/components/AdminColumns";
+import { AdminWalkIn } from "@/components/AdminWalkIn";
 import {
-  AdminPageTitle,
+  AdminGrid,
+  customGridColumns,
+  exportCsv,
+  type GridColumn,
+} from "@/components/AdminGrid";
+import {
+  AdminBadge,
+  AdminDrawer,
+  AdminNotice,
+  AdminRow,
+  AdminToolbar,
   adminButton,
-  adminCard,
+  adminDangerButton,
+  adminIconButton,
   adminInput,
-  adminLabel,
-  adminSelect,
-  adminTable,
-  adminTd,
-  adminTh,
+  adminSecondaryButton,
+  type BadgeTone,
 } from "@/components/AdminPrimitives";
 
 type Registration = {
@@ -43,50 +62,52 @@ type Registration = {
   created_at: string;
 };
 
-type CustomColumn = { key: string; label: string };
+const views: { label: string; icon: IconType }[] = [
+  { label: "All", icon: LuTable2 },
+  { label: "Registered", icon: LuTicket },
+  { label: "Checked in", icon: LuCircleCheck },
+  { label: "Payment mismatch", icon: LuTriangleAlert },
+  { label: "Refund due", icon: LuReceipt },
+  { label: "Removed", icon: LuTrash2 },
+  { label: "Blacklisted", icon: LuBan },
+];
 
-function csvCell(value: unknown) {
-  let text = String(value ?? "");
-  if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
+const statusTones: Record<string, BadgeTone> = {
+  registered: "success",
+  refund_due: "warning",
+  blacklisted: "danger",
+};
+
+function matchesView(row: Registration, view: string) {
+  if (view === "All") return true;
+  if (view === "Checked in") return Boolean(row.checked_in_at);
+  if (view === "Payment mismatch") return row.payment_check === "mismatch";
+  return row.status === view.toLowerCase().replaceAll(" ", "_");
 }
 
 export default function AdminSheet() {
   const [rows, setRows] = useState<Registration[]>([]);
-  const [types, setTypes] = useState<TicketType[]>([]);
-  const [phases, setPhases] = useState<SalePhase[]>([]);
   const [columns, setColumns] = useState<CustomColumn[]>([]);
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("Loading registrations…");
   const [showAdd, setShowAdd] = useState(false);
-  const [ticketId, setTicketId] = useState("");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [details, setDetails] = useState<Record<string, string>>({});
-  const [idCard, setIdCard] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const closeRow = useCallback(() => setOpenId(null), []);
+  const closeAdd = useCallback(() => setShowAdd(false), []);
+  const [showColumns, setShowColumns] = useState(false);
+  const closeColumns = useCallback(() => setShowColumns(false), []);
 
   async function refresh() {
-    setMessage("Loading registrations…");
     const db = tedxSchema();
-    const [rowsResult, typeResult, phaseResult, settingsResult] =
-      await Promise.all([
+    const [rowsResult, settingsResult] = await Promise.all([
         db
           .from("registrations")
           .select(
             "id,version,name,email,phone,food_pref,fasting,status,payment_check,amount,utr,ticket_code,receipt_path,id_card_path,custom,created_at,checked_in_at,ticket_type:ticket_types(label)",
           )
           .order("created_at", { ascending: false }),
-        db
-          .from("ticket_types")
-          .select("id,label,fields,needs_id_card,prices,active,sort_order")
-          .eq("active", true)
-          .order("sort_order"),
-        db
-          .from("sale_phases")
-          .select("id,name,opens_at,closes_at,max_limit,force_closed"),
         db
           .from("settings")
           .select("custom_columns")
@@ -95,14 +116,12 @@ export default function AdminSheet() {
       ]);
     const error =
       rowsResult.error ??
-      typeResult.error ??
-      phaseResult.error ??
       settingsResult.error;
     if (error) return setMessage(error.message);
     setRows((rowsResult.data ?? []) as unknown as Registration[]);
-    setTypes((typeResult.data ?? []) as TicketType[]);
-    setPhases((phaseResult.data ?? []) as SalePhase[]);
-    setColumns((settingsResult.data?.custom_columns ?? []) as CustomColumn[]);
+    setColumns(
+      columnsFor(settingsResult.data?.custom_columns, "registrations"),
+    );
     setMessage("");
   }
 
@@ -124,19 +143,12 @@ export default function AdminSheet() {
       `${row.name} ${row.email} ${row.ticket_type?.label ?? ""} ${row.ticket_code ?? ""}`
         .toLowerCase()
         .includes(query.toLowerCase());
-    const stateMatch =
-      filter === "All" ||
-      (filter === "Checked in"
-        ? Boolean(row.checked_in_at)
-        : filter === "Payment mismatch"
-          ? row.payment_check === "mismatch"
-          : row.status === filter.toLowerCase().replaceAll(" ", "_"));
-    return textMatch && stateMatch;
+    return textMatch && matchesView(row, filter);
   });
-  const selectedType = types.find((ticket) => ticket.id === ticketId);
-  const phase = openPhase(phases);
+  const openRow = rows.find((row) => row.id === openId);
 
   async function update(row: Registration, changes: Record<string, unknown>) {
+    setMessage("Saving…");
     const { error } = await tedxSchema().rpc("admin_update_registration", {
       registration: row.id,
       expected_version: row.version,
@@ -144,8 +156,8 @@ export default function AdminSheet() {
     });
     if (error) setMessage(error.message);
     else {
-      setMessage("Registration updated.");
       await refresh();
+      setMessage("Registration updated.");
     }
   }
 
@@ -160,8 +172,8 @@ export default function AdminSheet() {
     });
     if (error) setMessage(error.message);
     else {
-      setMessage("Registration status updated.");
       await refresh();
+      setMessage("Registration status updated.");
     }
   }
 
@@ -176,420 +188,293 @@ export default function AdminSheet() {
     else window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
-  async function addWalkIn(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selectedType || !phase)
-      return setMessage("Choose an active ticket type and open phase.");
-    setBusy(true);
-    let idCardPath: string | null = null;
-    if (selectedType.needs_id_card) {
-      if (!idCard) {
-        setBusy(false);
-        return setMessage("This ticket type requires an ID card image.");
-      }
-      try {
-        const { data, error } = await supabaseBrowser().auth.getUser();
-        if (error || !data.user)
-          throw error ?? new Error("Admin account is unavailable");
-        const packed = await compressUpload(idCard);
-        idCardPath = `${data.user.id}/${crypto.randomUUID()}${packed.type === "image/webp" ? ".webp" : packed.type === "image/png" ? ".png" : ".jpg"}`;
-        const uploadResult = await supabaseBrowser()
-          .storage.from("tedx-id-cards")
-          .upload(idCardPath, packed, {
-            contentType: packed.type,
-            upsert: false,
-          });
-        if (uploadResult.error) throw uploadResult.error;
-      } catch (cause) {
-        setBusy(false);
-        return setMessage(
-          cause instanceof Error ? cause.message : "ID card upload failed",
-        );
-      }
-    }
-    const result = await tedxSchema().rpc(
-      "admin_create_registration_with_id_card",
-      {
-        attendee_name: name,
-        attendee_email: email,
-        attendee_phone: phone || null,
-        ticket_type: selectedType.id,
-        sale_phase: phase.id,
-        attendee_details: Object.fromEntries(
-          Object.entries(details).map(([key, value]) => [
-            key,
-            selectedType.fields.find((field) => field.key === key)?.type ===
-            "year"
-              ? Number(value)
-              : value,
-          ]),
-        ),
-        attendee_custom: {},
-        attendee_food_pref: "Not selected",
-        attendee_fasting: false,
-        payment_utr: null,
-        attendee_id_card_path: idCardPath,
-      },
+  function paymentSelect(row: Registration, className: string) {
+    return (
+      <select
+        aria-label={`Payment review for ${row.name}`}
+        className={className}
+        onChange={(event) =>
+          void update(row, { payment_check: event.target.value })
+        }
+        value={row.payment_check}
+      >
+        <option value="unchecked">Unchecked</option>
+        <option value="verified">Verified</option>
+        <option value="mismatch">Mismatch</option>
+      </select>
     );
-    setBusy(false);
-    if (result.error) return setMessage(result.error.message);
-    setShowAdd(false);
-    setName("");
-    setEmail("");
-    setPhone("");
-    setDetails({});
-    setMessage("Walk-in registration added.");
-    await refresh();
   }
 
-  function exportCsv() {
-    const headers = [
-      "Name",
-      "Email",
-      "Phone",
-      "Ticket type",
-      "Status",
-      "Payment review",
-      "Amount",
-      "UTR",
-      ...columns.map((column) => column.label),
-    ];
-    const csvRows = visibleRows.map((row) => [
-      row.name,
-      row.email,
-      row.phone,
-      row.ticket_type?.label,
-      row.status,
-      row.payment_check,
-      row.amount,
-      row.utr,
-      ...columns.map((column) => row.custom?.[column.key]),
-    ]);
-    const content = [headers, ...csvRows]
-      .map((line) => line.map(csvCell).join(","))
-      .join("\r\n");
-    const url = URL.createObjectURL(
-      new Blob([content], { type: "text/csv;charset=utf-8" }),
-    );
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "tedxmec-registrations.csv";
-    anchor.click();
-    URL.revokeObjectURL(url);
-  }
+  const gridColumns: GridColumn<Registration>[] = [
+    {
+      key: "name",
+      label: "name",
+      type: "text",
+      width: 240,
+      value: (row) => row.name,
+    },
+    {
+      key: "email",
+      label: "email",
+      type: "text",
+      width: 250,
+      value: (row) => row.email,
+    },
+    {
+      key: "phone",
+      label: "phone",
+      type: "text",
+      width: 160,
+      value: (row) => row.phone,
+      save: (row, phone) => void update(row, { phone }),
+    },
+    {
+      key: "ticket",
+      label: "ticket",
+      type: "type",
+      width: 150,
+      value: (row) => row.ticket_type?.label,
+    },
+    {
+      key: "status",
+      label: "status",
+      type: "enum",
+      width: 150,
+      value: (row) => row.status,
+      cell: (row) => (
+        <AdminBadge tone={statusTones[row.status] ?? "neutral"}>
+          {row.status.replaceAll("_", " ")}
+        </AdminBadge>
+      ),
+    },
+    {
+      key: "payment",
+      label: "payment",
+      type: "enum",
+      width: 150,
+      value: (row) => row.payment_check,
+      cell: (row) =>
+        paymentSelect(
+          row,
+          "w-full rounded outline-none focus-visible:ring-2 focus-visible:ring-maroon-line",
+        ),
+    },
+    {
+      key: "amount",
+      label: "amount",
+      type: "inr",
+      width: 130,
+      value: (row) => (row.amount === null ? null : Number(row.amount)),
+      cell: (row) =>
+        row.amount === null ? (
+          <span className="text-fg-muted">NULL</span>
+        ) : (
+          `₹${Number(row.amount).toFixed(2)}`
+        ),
+    },
+    {
+      key: "utr",
+      label: "utr",
+      type: "text",
+      width: 170,
+      value: (row) => row.utr,
+      save: (row, utr) => void update(row, { utr }),
+    },
+    ...customGridColumns<Registration>(columns, (row, custom) => {
+      void update(row, { custom });
+    }),
+    {
+      key: "created",
+      label: "created_at",
+      type: "timestamp",
+      width: 210,
+      value: (row) => row.created_at,
+      cell: (row) => new Date(row.created_at).toLocaleString(),
+    },
+  ];
+
+  const openRowFields: [string, string | null | undefined][] = openRow
+    ? [
+        ["Email", openRow.email],
+        ["Phone", openRow.phone],
+        ["Ticket type", openRow.ticket_type?.label],
+        ["Food preference", openRow.food_pref],
+        ["Fasting", openRow.fasting ? "Yes" : "No"],
+        [
+          "Amount",
+          openRow.amount === null
+            ? null
+            : `₹${Number(openRow.amount).toFixed(2)}`,
+        ],
+        ["UTR", openRow.utr],
+        ["Registered at", new Date(openRow.created_at).toLocaleString()],
+        [
+          "Checked in at",
+          openRow.checked_in_at
+            ? new Date(openRow.checked_in_at).toLocaleString()
+            : null,
+        ],
+      ]
+    : [];
 
   return (
-    <AdminShell>
-      <div className="space-y-5">
-        <AdminPageTitle
-          title="Registrations"
-          action={
-            <div className="flex flex-wrap gap-2">
-              <button className={adminButton} onClick={() => void refresh()}>
-                Refresh
-              </button>
-              <button className={adminButton} onClick={exportCsv}>
-                Export CSV
-              </button>
-              <button
-                className={adminButton}
-                onClick={() => setShowAdd(!showAdd)}
-              >
-                Add row
-              </button>
-            </div>
+    <AdminShell
+      panel={{
+        title: "Registrations",
+        items: views.map((view) => ({
+          ...view,
+          active: filter === view.label,
+          count: rows.filter((row) => matchesView(row, view.label)).length,
+          onSelect: () => {
+            setFilter(view.label);
+            setSelected([]);
+          },
+        })),
+      }}
+    >
+      <AdminToolbar
+        onQuery={setQuery}
+        placeholder="Filter by name, email, ticket…"
+        query={query}
+      >
+        <button
+          className={adminSecondaryButton}
+          onClick={() => setShowColumns(true)}
+        >
+          <LuColumns3 aria-hidden="true" size={14} />
+          Add column
+        </button>
+        <button
+          className={adminSecondaryButton}
+          onClick={() =>
+            exportCsv(
+              "registrations",
+              gridColumns,
+              selected.length > 0
+                ? visibleRows.filter((row) => selected.includes(row.id))
+                : visibleRows,
+            )
           }
-        />
-        <div className="flex flex-wrap items-end gap-3 rounded-md border border-zinc-800 bg-[#151515] p-3">
-          <label className={adminLabel}>
-            Search
-            <input
-              className={adminInput}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <label className={adminLabel}>
-            View
-            <select
-              className={adminSelect}
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            >
-              {[
-                "All",
-                "Registered",
-                "Checked in",
-                "Payment mismatch",
-                "Refund due",
-                "Removed",
-                "Blacklisted",
-              ].map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </select>
-          </label>
-          <span className="pb-2 text-xs text-zinc-500">
-            {visibleRows.length} records
-          </span>
-        </div>
-        {showAdd && (
-          <form className={`${adminCard} grid gap-4`} onSubmit={addWalkIn}>
-            <h2 className="text-sm font-semibold text-zinc-200">
-              Add walk-in registration
-            </h2>
-            <label className={adminLabel}>
-              Ticket type
-              <select
-                className={adminSelect}
-                required
-                value={ticketId}
-                onChange={(event) => {
-                  setTicketId(event.target.value);
-                  setDetails({});
-                }}
+        >
+          <LuDownload aria-hidden="true" size={14} />
+          {selected.length > 0 ? `Export ${selected.length}` : "Export CSV"}
+        </button>
+        <button
+          aria-label="Refresh"
+          className={adminIconButton}
+          onClick={() => void refresh()}
+        >
+          <LuRefreshCw aria-hidden="true" size={14} />
+        </button>
+        <button className={adminButton} onClick={() => setShowAdd(true)}>
+          <LuPlus aria-hidden="true" size={14} />
+          Add row
+        </button>
+      </AdminToolbar>
+      <AdminNotice>{message}</AdminNotice>
+      <AdminGrid
+        columns={gridColumns}
+        name="registrations"
+        empty={message ? "" : "No registrations in this view"}
+        onOpen={(row) => setOpenId(row.id)}
+        onSelect={setSelected}
+        rowId={(row) => row.id}
+        rows={visibleRows}
+        selected={selected}
+      />
+
+      {openRow && (
+        <AdminDrawer onClose={closeRow} title={openRow.name}>
+          <AdminNotice>{message}</AdminNotice>
+          <dl>
+            <div className="flex items-center justify-between border-b border-line px-5 py-3">
+              <dt className="text-fg-light">Status</dt>
+              <dd>
+                <AdminBadge tone={statusTones[openRow.status] ?? "neutral"}>
+                  {openRow.status.replaceAll("_", " ")}
+                </AdminBadge>
+              </dd>
+            </div>
+            {openRowFields.map(([label, value]) => (
+              <div
+                className="flex items-center justify-between gap-6 border-b border-line px-5 py-3"
+                key={label}
               >
-                <option value="">Choose</option>
-                {types.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {selectedType && (
-              <>
-                <label className={adminLabel}>
-                  Name
-                  <input
-                    className={adminInput}
-                    required
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                </label>
-                <label className={adminLabel}>
-                  Email
-                  <input
-                    className={adminInput}
-                    required
-                    type="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                  />
-                </label>
-                <label className={adminLabel}>
-                  Phone
-                  <input
-                    className={adminInput}
-                    value={phone}
-                    onChange={(event) => setPhone(event.target.value)}
-                  />
-                </label>
-                {selectedType.fields.map((field) => (
-                  <label className={adminLabel} key={field.key}>
-                    {field.label}
-                    {field.type === "select" ? (
-                      <select
-                        className={adminSelect}
-                        required={field.required}
-                        value={details[field.key] ?? ""}
-                        onChange={(event) =>
-                          setDetails({
-                            ...details,
-                            [field.key]: event.target.value,
-                          })
-                        }
-                      >
-                        <option value="">Choose</option>
-                        {field.options?.map((option) => (
-                          <option key={option}>{option}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        className={adminInput}
-                        required={field.required}
-                        type={field.type === "year" ? "number" : "text"}
-                        min={field.min}
-                        max={field.max}
-                        value={details[field.key] ?? ""}
-                        onChange={(event) =>
-                          setDetails({
-                            ...details,
-                            [field.key]: event.target.value,
-                          })
-                        }
-                      />
-                    )}
-                  </label>
-                ))}
-                {selectedType.needs_id_card && (
-                  <label className={adminLabel}>
-                    ID card · image up to 500 KB
-                    <input
-                      className={adminInput}
-                      required
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(event) =>
-                        setIdCard(event.target.files?.[0] ?? null)
-                      }
-                    />
-                  </label>
-                )}
-              </>
+                <dt className="shrink-0 text-fg-light">{label}</dt>
+                <dd className="min-w-0 break-words text-right">
+                  {value || <span className="text-fg-muted">NULL</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <AdminRow label="Payment review">
+            {paymentSelect(openRow, adminInput)}
+          </AdminRow>
+          <div className="flex flex-wrap gap-2 border-y border-line px-5 py-4">
+            {openRow.receipt_path && (
+              <button
+                className={adminSecondaryButton}
+                onClick={() =>
+                  void openPrivateFile(openRow.receipt_path!, "tedx-receipts")
+                }
+              >
+                View payment screenshot
+              </button>
             )}
-            <p className="text-xs text-zinc-500">
-              {phase
-                ? `Open phase: ${phase.name}${selectedType?.prices[phase.id] === undefined ? " · no price set" : ` · ₹${Number(selectedType.prices[phase.id]).toFixed(2)}`}`
-                : "No sale phase is open."}
-            </p>
+            {openRow.id_card_path && (
+              <button
+                className={adminSecondaryButton}
+                onClick={() =>
+                  void openPrivateFile(openRow.id_card_path!, "tedx-id-cards")
+                }
+              >
+                View ID card
+              </button>
+            )}
+            {!openRow.receipt_path && !openRow.id_card_path && (
+              <span className="text-fg-muted">No files uploaded</span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2 px-5 py-4">
             <button
-              className={`${adminButton} w-fit`}
-              disabled={
-                busy ||
-                !selectedType ||
-                !phase ||
-                selectedType.prices[phase.id] === undefined
-              }
+              className={adminSecondaryButton}
+              onClick={() => void setStatus(openRow, "registered")}
             >
-              {busy ? "Adding…" : "Add registration"}
+              Mark registered
             </button>
-          </form>
-        )}
-        {message && (
-          <p
-            className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-400"
-            role="status"
-          >
-            {message}
-          </p>
-        )}
-        <div className="overflow-x-auto rounded-md border border-zinc-800">
-          <table className={`${adminTable} min-w-max`}>
-            <thead>
-              <tr>
-                {[
-                  "Name",
-                  "Email",
-                  "Ticket",
-                  "Status",
-                  "Payment",
-                  "Amount",
-                  "UTR",
-                  "Proof",
-                  ...columns.map((column) => column.label),
-                  "Actions",
-                ].map((heading) => (
-                  <th className={adminTh} key={heading}>
-                    {heading}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row) => (
-                <tr className="hover:bg-zinc-900/60" key={row.id}>
-                  <td className={adminTd}>{row.name}</td>
-                  <td className={adminTd}>{row.email}</td>
-                  <td className={adminTd}>{row.ticket_type?.label ?? "—"}</td>
-                  <td className={`${adminTd} capitalize`}>
-                    {row.status.replaceAll("_", " ")}
-                  </td>
-                  <td className={adminTd}>
-                    <select
-                      className={adminSelect}
-                      aria-label={`Payment review for ${row.name}`}
-                      value={row.payment_check}
-                      onChange={(event) =>
-                        void update(row, { payment_check: event.target.value })
-                      }
-                    >
-                      <option value="unchecked">Unchecked</option>
-                      <option value="verified">Verified</option>
-                      <option value="mismatch">Mismatch</option>
-                    </select>
-                  </td>
-                  <td className={adminTd}>
-                    {row.amount === null
-                      ? "—"
-                      : `₹${Number(row.amount).toFixed(2)}`}
-                  </td>
-                  <td className={adminTd}>{row.utr ?? "—"}</td>
-                  <td className={adminTd}>
-                    {row.receipt_path && (
-                      <button
-                        className="mr-2 text-xs text-rose-300 hover:text-rose-200"
-                        onClick={() =>
-                          void openPrivateFile(
-                            row.receipt_path!,
-                            "tedx-receipts",
-                          )
-                        }
-                      >
-                        Receipt
-                      </button>
-                    )}
-                    {row.id_card_path && (
-                      <button
-                        className="text-xs text-rose-300 hover:text-rose-200"
-                        onClick={() =>
-                          void openPrivateFile(
-                            row.id_card_path!,
-                            "tedx-id-cards",
-                          )
-                        }
-                      >
-                        ID card
-                      </button>
-                    )}
-                  </td>
-                  {columns.map((column) => (
-                    <td className={adminTd} key={column.key}>
-                      <button
-                        className="max-w-40 truncate text-left text-xs text-rose-300 hover:text-rose-200"
-                        onClick={() => {
-                          const value = window.prompt(
-                            column.label,
-                            String(row.custom?.[column.key] ?? ""),
-                          );
-                          if (value !== null)
-                            void update(row, {
-                              custom: { ...row.custom, [column.key]: value },
-                            });
-                        }}
-                      >
-                        {String(row.custom?.[column.key] ?? "—")}
-                      </button>
-                    </td>
-                  ))}
-                  <td className={adminTd}>
-                    <select
-                      className={adminSelect}
-                      aria-label={`Change status for ${row.name}`}
-                      value=""
-                      onChange={(event) => {
-                        if (event.target.value)
-                          void setStatus(row, event.target.value);
-                      }}
-                    >
-                      <option value="">Set status</option>
-                      <option value="registered">Registered</option>
-                      <option value="removed">Removed</option>
-                      <option value="blacklisted">Blacklisted</option>
-                      <option value="refund_due">Refund due</option>
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="text-xs text-zinc-600">
-          Bi-sync is planned for a later phase.
-        </p>
-      </div>
+            <button
+              className={adminSecondaryButton}
+              onClick={() => void setStatus(openRow, "refund_due")}
+            >
+              Mark refund due
+            </button>
+            <button
+              className={adminDangerButton}
+              onClick={() => void setStatus(openRow, "removed")}
+            >
+              Remove
+            </button>
+            <button
+              className={adminDangerButton}
+              onClick={() => void setStatus(openRow, "blacklisted")}
+            >
+              Blacklist
+            </button>
+          </div>
+        </AdminDrawer>
+      )}
+
+      {showAdd && (
+        <AdminWalkIn onAdded={refresh} onClose={closeAdd} />
+      )}
+      {showColumns && (
+        <AdminColumns
+          columns={columns}
+          onChange={refresh}
+          onClose={closeColumns}
+          table="registrations"
+        />
+      )}
     </AdminShell>
   );
 }

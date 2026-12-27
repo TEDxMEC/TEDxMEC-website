@@ -2,14 +2,13 @@
 
 import { BrowserQRCodeReader } from "@zxing/browser";
 import { useEffect, useRef, useState } from "react";
+import { LuCamera, LuCameraOff, LuScanLine } from "react-icons/lu";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import {
-  AdminPageTitle,
   adminButton,
   adminCard,
   adminInput,
-  adminLabel,
   adminSecondaryButton,
 } from "@/components/AdminPrimitives";
 
@@ -71,51 +70,67 @@ export default function AdminScanner() {
 
   return (
     <AdminShell adminOnly={false}>
-      <div className="space-y-5">
-        <AdminPageTitle
-          title="Pass scanner"
-          action={
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 className="font-title text-2xl font-medium">Scan passes</h1>
+              <p className="mt-1 text-fg-light">
+                Each pass can be checked in once.
+              </p>
+            </div>
             <button
-              className={active ? adminSecondaryButton : adminButton}
+              className={`${active ? adminSecondaryButton : adminButton} h-[34px]`}
               onClick={() => setActive(!active)}
             >
+              {active ? (
+                <LuCameraOff aria-hidden="true" size={14} />
+              ) : (
+                <LuCamera aria-hidden="true" size={14} />
+              )}
               {active ? "Stop camera" : "Start camera"}
             </button>
-          }
-        />
-        <p className="text-xs text-zinc-500">
-          The database validates staff role, ticket status and single-use
-          check-in. Camera access depends on HTTPS and device permission.
-        </p>
-        <video
-          ref={video}
-          className="mx-auto block max-h-[56vh] w-full max-w-3xl rounded-md border border-zinc-800 bg-black object-cover"
-          muted
-          playsInline
-        />
-        <form
-          className={`${adminCard} flex flex-col gap-3 sm:flex-row sm:items-end`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void checkIn(code);
-          }}
-        >
-          <label className={`${adminLabel} flex-1`}>
-            Pass code
-            <input
-              className={adminInput}
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
+          </div>
+          <div
+            className={`${adminCard} relative mt-6 aspect-[4/3] max-h-[56vh] w-full`}
+          >
+            <video
+              className="h-full w-full object-cover"
+              muted
+              playsInline
+              ref={video}
             />
-          </label>
-          <button className={adminButton}>Check in</button>
-        </form>
-        <p
-          role="status"
-          className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-400"
-        >
-          {message}
-        </p>
+            {!active && (
+              <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 text-fg-muted">
+                <LuScanLine aria-hidden="true" size={28} strokeWidth={1.5} />
+                Camera is off
+              </div>
+            )}
+          </div>
+          <p
+            className="mt-4 rounded-md border border-line bg-surface px-4 py-3 text-fg-light"
+            role="status"
+          >
+            {message}
+          </p>
+          <form
+            className={`${adminCard} mt-4 flex items-end gap-3 p-4`}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void checkIn(code);
+            }}
+          >
+            <label className="grid flex-1 gap-2 text-fg-light">
+              Pass code
+              <input
+                className={adminInput}
+                onChange={(event) => setCode(event.target.value)}
+                value={code}
+              />
+            </label>
+            <button className={`${adminButton} h-[34px]`}>Check in</button>
+          </form>
+        </div>
       </div>
     </AdminShell>
   );

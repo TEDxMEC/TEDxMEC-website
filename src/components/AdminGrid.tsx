@@ -1,0 +1,381 @@
+"use client";
+
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import {
+  CellStyleModule,
+  ClientSideRowModelModule,
+  ColumnApiModule,
+  ModuleRegistry,
+  PaginationModule,
+  RenderApiModule,
+  RowSelectionModule,
+  SelectEditorModule,
+  TextEditorModule,
+  themeQuartz,
+  type ColDef,
+  type GridApi,
+} from "ag-grid-community";
+import {
+  AgGridReact,
+  type CustomCellRendererProps,
+  type CustomInnerHeaderProps,
+} from "ag-grid-react";
+import { LuArrowLeft, LuArrowRight } from "react-icons/lu";
+import { adminIconButton } from "@/components/AdminPrimitives";
+import type { CustomColumn } from "@/lib/customColumns";
+
+ModuleRegistry.registerModules([
+  CellStyleModule,
+  ClientSideRowModelModule,
+  ColumnApiModule,
+  PaginationModule,
+  RenderApiModule,
+  RowSelectionModule,
+  SelectEditorModule,
+  TextEditorModule,
+]);
+
+export type GridColumn<Row> = {
+  key: string;
+  label: string;
+  type?: string;
+  width?: number;
+  value: (row: Row) => string | number | null | undefined;
+  cell?: (row: Row) => ReactNode;
+  options?: string[];
+  save?: (row: Row, value: string) => void;
+};
+
+type GridContext<Row> = {
+  columns: GridColumn<Row>[];
+  onOpen?: (row: Row) => void;
+};
+
+const pageSize = 100;
+const checkWidth = 64;
+
+const theme = themeQuartz.withParams({
+  accentColor: "#a8324a",
+  backgroundColor: "#141414",
+  borderColor: "rgb(242 242 242 / 0.07)",
+  browserColorScheme: "dark",
+  cellHorizontalPadding: 8,
+  checkboxBorderRadius: 4,
+  checkboxCheckedBackgroundColor: "#7d1128",
+  checkboxCheckedBorderColor: "#a8324a",
+  checkboxUncheckedBackgroundColor: "rgb(255 255 255 / 0.04)",
+  checkboxUncheckedBorderColor: "rgb(240 240 240 / 0.17)",
+  columnBorder: true,
+  fontFamily: "inherit",
+  fontSize: 13,
+  foregroundColor: "#edefee",
+  headerBackgroundColor: "#141414",
+  headerCellHoverBackgroundColor: "#303433",
+  headerColumnBorder: true,
+  headerColumnResizeHandleColor: "transparent",
+  headerFontSize: 13,
+  headerFontWeight: 600,
+  headerHeight: 35,
+  iconSize: 14,
+  rowHeight: 35,
+  rowHoverColor: "#181a1a",
+  selectedRowBackgroundColor: "#1f2121",
+  wrapperBorder: false,
+  wrapperBorderRadius: 0,
+});
+
+function watchWidth(update: () => void) {
+  const query = window.matchMedia("(min-width: 768px)");
+  query.addEventListener("change", update);
+  return () => query.removeEventListener("change", update);
+}
+
+function csvCell(value: unknown) {
+  let text = String(value ?? "");
+  if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+export function exportCsv<Row>(
+  name: string,
+  columns: GridColumn<Row>[],
+  rows: Row[],
+) {
+  const content = [
+    columns.map((column) => column.label),
+    ...rows.map((row) => columns.map((column) => column.value(row))),
+  ]
+    .map((line) => line.map(csvCell).join(","))
+    .join("\r\n");
+  const url = URL.createObjectURL(
+    new Blob([content], { type: "text/csv;charset=utf-8" }),
+  );
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `tedxmec-${name}.csv`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+export function customGridColumns<
+  Row extends { custom?: Record<string, unknown> },
+>(
+  columns: CustomColumn[],
+  save?: (row: Row, custom: Record<string, unknown>) => void,
+): GridColumn<Row>[] {
+  return columns.map((column) => ({
+    key: `custom-${column.key}`,
+    label: column.label,
+    type: "custom",
+    width: 180,
+    value: (row) => (row.custom?.[column.key] as string | undefined) || null,
+    save:
+      save &&
+      ((row, value) => save(row, { ...row.custom, [column.key]: value })),
+  }));
+}
+
+function Header({ displayName, type }: CustomInnerHeaderProps & { type?: string }) {
+  return (
+    <span className="flex min-w-0 gap-2">
+      <span className="truncate">{displayName}</span>
+      <span className="truncate font-normal text-fg-muted">{type}</span>
+    </span>
+  );
+}
+
+function Cell<Row>({
+  colDef,
+  context,
+  data,
+  value,
+}: CustomCellRendererProps<Row, unknown, GridContext<Row>>) {
+  const index = context.columns.findIndex((item) => item.key === colDef?.colId);
+  const column = context.columns[index];
+  if (!column || !data) return null;
+  return (
+    <div className="flex h-full items-center gap-2">
+      <div className="min-w-0 flex-1 truncate">
+        {column.cell
+          ? column.cell(data)
+          : (value as ReactNode) ?? <span className="text-fg-muted">NULL</span>}
+      </div>
+      {index === 0 && context.onOpen && (
+        <button
+          aria-label="Open row"
+          className={adminIconButton}
+          onClick={() => context.onOpen?.(data)}
+        >
+          <LuArrowRight aria-hidden="true" size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function AdminGrid<Row>({
+  name,
+  columns,
+  rows,
+  rowId,
+  empty,
+  selected,
+  onSelect,
+  onOpen,
+}: {
+  name: string;
+  columns: GridColumn<Row>[];
+  rows: Row[];
+  rowId: (row: Row) => string;
+  empty: string;
+  selected: string[];
+  onSelect: (ids: string[]) => void;
+  onOpen?: (row: Row) => void;
+}) {
+  const api = useRef<GridApi<Row> | null>(null);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const wide = useSyncExternalStore(
+    watchWidth,
+    () => window.matchMedia("(min-width: 768px)").matches,
+    () => true,
+  );
+  const storageKey = `tedx-grid-${name}`;
+  const shape = JSON.stringify(
+    columns.map(({ key, label, type, width, options, save }) => ({
+      key,
+      label,
+      type,
+      width,
+      options,
+      editable: Boolean(save),
+    })),
+  );
+
+  const definitions = useMemo(() => {
+    const find = (context: GridContext<Row>, key: string) =>
+      context.columns.find((column) => column.key === key);
+    return (
+      JSON.parse(shape) as (Pick<
+        GridColumn<Row>,
+        "key" | "label" | "type" | "width" | "options"
+      > & { editable: boolean })[]
+    ).map(
+      (column, index): ColDef<Row> => ({
+        colId: column.key,
+        headerName: column.label,
+        initialWidth: column.width ?? 200,
+        minWidth: 80,
+        lockPinned: true,
+        lockPosition: index === 0 ? "left" : undefined,
+        pinned: index === 0 && wide ? "left" : null,
+        editable: column.editable,
+        cellEditor: column.options ? "agSelectCellEditor" : "agTextCellEditor",
+        cellEditorParams: column.options && { values: column.options },
+        cellRenderer: Cell,
+        headerComponentParams: {
+          innerHeaderComponent: Header,
+          innerHeaderComponentParams: { type: column.type },
+        },
+        valueGetter: ({ context, data }) =>
+          data ? (find(context, column.key)?.value(data) ?? null) : null,
+        valueSetter: ({ context, data, newValue, oldValue }) => {
+          const value = String(newValue ?? "").trim();
+          if (value !== String(oldValue ?? ""))
+            find(context, column.key)?.save?.(data, value);
+          return false;
+        },
+      }),
+    );
+  }, [shape, wide]);
+
+  useEffect(() => {
+    api.current?.refreshCells({ force: true });
+  }, [columns, rows]);
+
+  useEffect(() => {
+    if (selected.length === 0) api.current?.deselectAll();
+  }, [selected.length]);
+
+  function saveLayout() {
+    if (!api.current) return;
+    const layout = api.current
+      .getColumnState()
+      .map(({ colId, width }) => ({ colId, width }));
+    localStorage.setItem(storageKey, JSON.stringify(layout));
+  }
+
+  function restoreLayout() {
+    try {
+      const layout = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+      if (Array.isArray(layout))
+        api.current?.applyColumnState({ state: layout, applyOrder: true });
+    } catch {
+      localStorage.removeItem(storageKey);
+    }
+  }
+
+  return (
+    <>
+      <div className="relative min-h-0 flex-1 bg-studio">
+        <AgGridReact<Row>
+          animateRows={false}
+          columnDefs={definitions}
+          containerStyle={{ height: "100%" }}
+          context={{ columns, onOpen }}
+          defaultColDef={{
+            comparator: (left, right) =>
+              typeof left === "number" && typeof right === "number"
+                ? left - right
+                : String(left ?? "").localeCompare(
+                    String(right ?? ""),
+                    undefined,
+                    { numeric: true },
+                  ),
+            resizable: true,
+            sortable: true,
+          }}
+          getRowId={({ data }) => rowId(data)}
+          maintainColumnOrder
+          onColumnMoved={({ finished, source }) => {
+            if (finished && source === "uiColumnMoved") saveLayout();
+          }}
+          onColumnResized={({ finished, source }) => {
+            if (finished && source === "uiColumnResized") saveLayout();
+          }}
+          onGridReady={(event) => {
+            api.current = event.api;
+            restoreLayout();
+          }}
+          onPaginationChanged={(event) => {
+            setPage(event.api.paginationGetCurrentPage() + 1);
+            setPages(Math.max(1, event.api.paginationGetTotalPages()));
+          }}
+          onSelectionChanged={(event) =>
+            onSelect(event.api.getSelectedRows().map(rowId))
+          }
+          pagination
+          paginationPageSize={pageSize}
+          paginationPageSizeSelector={false}
+          rowData={rows}
+          rowSelection={{
+            mode: "multiRow",
+            enableClickSelection: false,
+            selectAll: "currentPage",
+          }}
+          selectionColumnDef={{
+            width: checkWidth,
+            pinned: wide ? "left" : null,
+            resizable: false,
+            sortable: false,
+          }}
+          stopEditingWhenCellsLoseFocus
+          suppressDragLeaveHidesColumns
+          suppressNoRowsOverlay
+          suppressPaginationPanel
+          theme={theme}
+        />
+        {rows.length === 0 && (
+          <p className="pointer-events-none absolute inset-x-0 top-20 px-4 text-center text-[13px] text-fg-muted">
+            {empty}
+          </p>
+        )}
+      </div>
+      <footer className="flex h-10 shrink-0 items-center gap-3 border-t border-line bg-studio px-3 text-[13px] text-fg-light">
+        <button
+          aria-label="Previous page"
+          className={`${adminIconButton} disabled:opacity-40`}
+          disabled={page === 1}
+          onClick={() => api.current?.paginationGoToPreviousPage()}
+        >
+          <LuArrowLeft aria-hidden="true" size={14} />
+        </button>
+        <span className="whitespace-nowrap">
+          Page <span className="px-1 text-fg">{page}</span> of {pages}
+        </span>
+        <button
+          aria-label="Next page"
+          className={`${adminIconButton} disabled:opacity-40`}
+          disabled={page >= pages}
+          onClick={() => api.current?.paginationGoToNextPage()}
+        >
+          <LuArrowRight aria-hidden="true" size={14} />
+        </button>
+        <span className="hidden whitespace-nowrap sm:inline">
+          {pageSize} rows per page
+        </span>
+        <span className="ml-auto whitespace-nowrap">
+          {selected.length > 0 && `${selected.length} selected · `}
+          {rows.length} {rows.length === 1 ? "record" : "records"}
+        </span>
+      </footer>
+    </>
+  );
+}

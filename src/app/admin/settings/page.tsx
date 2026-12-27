@@ -1,7 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  LuCalendarClock,
+  LuSettings,
+  LuTicket,
+} from "react-icons/lu";
 import AdminShell from "@/components/AdminShell";
+import { AdminDatePicker } from "@/components/AdminDatePicker";
 import {
   compressUpload,
   type SalePhase,
@@ -10,11 +16,12 @@ import {
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 import { watchTedxTable } from "@/lib/realtime";
 import {
-  AdminPageTitle,
+  AdminBadge,
+  AdminNotice,
+  AdminRow,
   adminButton,
   adminCard,
   adminInput,
-  adminLabel,
   adminSecondaryButton,
   adminTextarea,
 } from "@/components/AdminPrimitives";
@@ -29,7 +36,6 @@ type Settings = {
   payee_name: string | null;
   payment_qr_path: string | null;
   certificates_release_at: string | null;
-  custom_columns: { key: string; label: string }[];
 };
 
 type EditableTicket = TicketType & {
@@ -37,13 +43,11 @@ type EditableTicket = TicketType & {
   prices: Record<string, number>;
 };
 
-function localDate(value: string | null) {
-  if (!value) return "";
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
-}
+const sections = [
+  { label: "General", icon: LuSettings },
+  { label: "Sale phases", icon: LuCalendarClock },
+  { label: "Ticket types", icon: LuTicket },
+];
 
 export default function AdminSettings() {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -51,13 +55,15 @@ export default function AdminSettings() {
   const [phases, setPhases] = useState<SalePhase[]>([]);
   const [message, setMessage] = useState("Loading settings…");
   const [phaseName, setPhaseName] = useState("");
-  const [phaseOpens, setPhaseOpens] = useState("");
-  const [phaseCloses, setPhaseCloses] = useState("");
+  const [phaseOpens, setPhaseOpens] = useState<string | null>(null);
+  const [phaseCloses, setPhaseCloses] = useState<string | null>(null);
   const [phaseLimit, setPhaseLimit] = useState("200");
   const [newLabel, setNewLabel] = useState("");
   const [newFields, setNewFields] = useState("[]");
   const [newNeedsId, setNewNeedsId] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [section, setSection] = useState("General");
+  const edited = useRef(false);
 
   async function refresh() {
     const db = tedxSchema();
@@ -65,7 +71,7 @@ export default function AdminSettings() {
       db
         .from("settings")
         .select(
-          "event_name,venue,starts_at,capacity,hold_minutes,upi_id,payee_name,payment_qr_path,certificates_release_at,custom_columns",
+          "event_name,venue,starts_at,capacity,hold_minutes,upi_id,payee_name,payment_qr_path,certificates_release_at",
         )
         .eq("singleton", true)
         .single(),
@@ -89,6 +95,7 @@ export default function AdminSettings() {
       })) as EditableTicket[],
     );
     setPhases((phasesResult.data ?? []) as SalePhase[]);
+    edited.current = false;
     setMessage("");
   }
 
@@ -99,7 +106,9 @@ export default function AdminSettings() {
     }
     void load();
     const stops = ["settings", "ticket_types", "sale_phases"].map((table) =>
-      watchTedxTable(table, refresh),
+      watchTedxTable(table, () => {
+        if (!edited.current) void refresh();
+      }),
     );
     return () => {
       active = false;
@@ -107,8 +116,7 @@ export default function AdminSettings() {
     };
   }, []);
 
-  async function saveSettings(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveSettings() {
     if (!settings) return;
     setBusy(true);
     const { error } = await tedxSchema()
@@ -123,10 +131,10 @@ export default function AdminSettings() {
         payee_name: settings.payee_name || null,
         payment_qr_path: settings.payment_qr_path || null,
         certificates_release_at: settings.certificates_release_at || null,
-        custom_columns: settings.custom_columns,
       })
       .eq("singleton", true);
     setBusy(false);
+    if (!error) edited.current = false;
     setMessage(error ? error.message : "Settings saved.");
   }
 
@@ -140,6 +148,7 @@ export default function AdminSettings() {
         .storage.from("tedx-assets")
         .upload(path, packed, { contentType: packed.type, upsert: false });
       if (error) throw error;
+      edited.current = true;
       setSettings({ ...settings, payment_qr_path: path });
       setMessage("Payment QR uploaded. Save settings to publish this path.");
     } catch (cause) {
@@ -165,8 +174,8 @@ export default function AdminSettings() {
           sort_order: ticket.sort_order,
         })
         .eq("id", ticket.id);
-      setMessage(error ? error.message : "Ticket type saved.");
       if (!error) await refresh();
+      setMessage(error ? error.message : "Ticket type saved.");
     } catch (cause) {
       setMessage(
         cause instanceof Error
@@ -192,13 +201,13 @@ export default function AdminSettings() {
           active: true,
           sort_order: tickets.length * 10 + 10,
         });
-      setMessage(error ? error.message : "Ticket type added.");
       if (!error) {
         setNewLabel("");
         setNewFields("[]");
         setNewNeedsId(false);
         await refresh();
       }
+      setMessage(error ? error.message : "Ticket type added.");
     } catch (cause) {
       setMessage(
         cause instanceof Error
@@ -210,491 +219,435 @@ export default function AdminSettings() {
 
   async function createPhase(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!phaseOpens || !phaseCloses)
+      return setMessage("Pick when the phase opens and closes.");
+    if (new Date(phaseOpens).getTime() < Date.now() - 60000)
+      return setMessage("The opening time has passed. Pick a later time.");
+    if (new Date(phaseCloses) <= new Date(phaseOpens))
+      return setMessage("The closing time must be after the opening time.");
     const { error } = await tedxSchema()
       .from("sale_phases")
       .insert({
         name: phaseName,
-        opens_at: new Date(phaseOpens).toISOString(),
-        closes_at: new Date(phaseCloses).toISOString(),
+        opens_at: phaseOpens,
+        closes_at: phaseCloses,
         max_limit: Number(phaseLimit),
       });
+    if (!error) {
+      setPhaseName("");
+      setPhaseOpens(null);
+      setPhaseCloses(null);
+      await refresh();
+    }
     setMessage(
       error
         ? error.message
         : "Sale phase added. Set ticket prices for this phase before opening registration.",
     );
-    if (!error) {
-      setPhaseName("");
-      await refresh();
-    }
   }
 
-  function addColumn() {
-    if (!settings) return;
-    const label = window.prompt("Column label");
-    if (!label?.trim()) return;
-    const key = label
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_|_$/g, "");
-    if (!key || settings.custom_columns.some((column) => column.key === key))
-      return setMessage("That column key already exists or is invalid.");
-    setSettings({
-      ...settings,
-      custom_columns: [
-        ...settings.custom_columns,
-        { key, label: label.trim() },
-      ],
-    });
+  async function savePhase(phase: SalePhase) {
+    const { error } = await tedxSchema()
+      .from("sale_phases")
+      .update({
+        max_limit: phase.max_limit,
+        force_closed: phase.force_closed,
+      })
+      .eq("id", phase.id);
+    if (!error) edited.current = false;
+    setMessage(error ? error.message : "Sale phase updated.");
   }
+
+  function editSettings(changes: Partial<Settings>) {
+    if (settings) setSettings({ ...settings, ...changes });
+  }
+
+  function editPhase(id: string, changes: Partial<SalePhase>) {
+    setPhases(
+      phases.map((item) => (item.id === id ? { ...item, ...changes } : item)),
+    );
+  }
+
+  function editTicket(id: string, changes: Partial<EditableTicket>) {
+    setTickets(
+      tickets.map((item) => (item.id === id ? { ...item, ...changes } : item)),
+    );
+  }
+
+  function editPrice(ticket: EditableTicket, phaseId: string, value: string) {
+    const prices = { ...ticket.prices };
+    if (value === "") delete prices[phaseId];
+    else prices[phaseId] = Number(value);
+    editTicket(ticket.id, { prices });
+  }
+
+  const saveBar = (
+    <div className="mt-4 flex justify-end">
+      <button className={adminButton} disabled={busy}>
+        {busy ? "Saving…" : "Save settings"}
+      </button>
+    </div>
+  );
 
   return (
-    <AdminShell>
-      <div className="space-y-5">
-        <AdminPageTitle
-          title="Settings"
-          action={
-            <button
-              className={adminSecondaryButton}
-              onClick={() => void refresh()}
+    <AdminShell
+      panel={{
+        title: "Settings",
+        items: sections.map((item) => ({
+          ...item,
+          active: section === item.label,
+          onSelect: () => setSection(item.label),
+        })),
+      }}
+    >
+      <AdminNotice>{message}</AdminNotice>
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        onChangeCapture={() => {
+          edited.current = true;
+        }}
+      >
+        <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
+          <h1 className="mb-8 font-title text-2xl font-medium">{section}</h1>
+
+          {section === "General" && settings && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveSettings();
+              }}
             >
-              Refresh
-            </button>
-          }
-        />
-        {message && (
-          <p
-            className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-400"
-            role="status"
-          >
-            {message}
-          </p>
-        )}
-        {settings && (
-          <form className={`${adminCard} grid gap-4`} onSubmit={saveSettings}>
-            <h2 className="text-sm font-semibold text-zinc-200">
-              Event and registration
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className={adminLabel}>
-                Event name
-                <input
-                  className={adminInput}
-                  required
-                  value={settings.event_name}
-                  onChange={(event) =>
-                    setSettings({ ...settings, event_name: event.target.value })
-                  }
-                />
-              </label>
-              <label className={adminLabel}>
-                Venue
-                <input
-                  className={adminInput}
-                  value={settings.venue ?? ""}
-                  onChange={(event) =>
-                    setSettings({ ...settings, venue: event.target.value })
-                  }
-                />
-              </label>
-              <label className={adminLabel}>
-                Event starts
-                <input
-                  className={adminInput}
-                  type="datetime-local"
-                  value={localDate(settings.starts_at)}
-                  onChange={(event) =>
-                    setSettings({
-                      ...settings,
-                      starts_at: event.target.value
-                        ? new Date(event.target.value).toISOString()
-                        : null,
-                    })
-                  }
-                />
-              </label>
-              <label className={adminLabel}>
-                Capacity
-                <input
-                  className={adminInput}
-                  type="number"
-                  min="1"
-                  value={settings.capacity}
-                  onChange={(event) =>
-                    setSettings({
-                      ...settings,
-                      capacity: Number(event.target.value),
-                    })
-                  }
-                />
-              </label>
-              <label className={adminLabel}>
-                Seat hold minutes
-                <input
-                  className={adminInput}
-                  type="number"
-                  min="1"
-                  max="60"
-                  value={settings.hold_minutes}
-                  onChange={(event) =>
-                    setSettings({
-                      ...settings,
-                      hold_minutes: Number(event.target.value),
-                    })
-                  }
-                />
-              </label>
-              <label className={adminLabel}>
-                UPI ID
-                <input
-                  className={adminInput}
-                  value={settings.upi_id ?? ""}
-                  onChange={(event) =>
-                    setSettings({ ...settings, upi_id: event.target.value })
-                  }
-                />
-              </label>
-              <label className={adminLabel}>
-                Payment payee name
-                <input
-                  className={adminInput}
-                  value={settings.payee_name ?? ""}
-                  onChange={(event) =>
-                    setSettings({ ...settings, payee_name: event.target.value })
-                  }
-                />
-              </label>
-              <label className={adminLabel}>
-                Public payment QR image · max 500 KB
-                <input
-                  className={adminInput}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(event) => void uploadQr(event.target.files?.[0])}
-                />
-              </label>
-            </div>
-            <p className="text-xs text-zinc-500">
-              Current QR path: {settings.payment_qr_path || "Not set"}
-            </p>
-            <label className={adminLabel}>
-              Certificate release time
-              <input
-                className={adminInput}
-                type="datetime-local"
-                value={localDate(settings.certificates_release_at)}
-                onChange={(event) =>
-                  setSettings({
-                    ...settings,
-                    certificates_release_at: event.target.value
-                      ? new Date(event.target.value).toISOString()
-                      : null,
-                  })
-                }
-              />
-            </label>
-            <button className={`${adminButton} w-fit`} disabled={busy}>
-              {busy ? "Saving…" : "Save settings"}
-            </button>
-          </form>
-        )}
-        <section className={`${adminCard} space-y-3`}>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-zinc-200">
-              Custom columns
-            </h2>
-            <button
-              type="button"
-              className={adminSecondaryButton}
-              onClick={addColumn}
-            >
-              Add column
-            </button>
-          </div>
-          {settings?.custom_columns.map((column) => (
-            <div
-              className="flex items-center justify-between border-t border-zinc-800 pt-3"
-              key={column.key}
-            >
-              <span className="text-sm text-zinc-300">
-                {column.label}{" "}
-                <small className="ml-2 text-xs text-zinc-600">
-                  {column.key}
-                </small>
-              </span>
-              <button
-                className="text-xs text-rose-300 hover:text-rose-200"
-                onClick={() =>
-                  setSettings({
-                    ...settings,
-                    custom_columns: settings.custom_columns.filter(
-                      (item) => item.key !== column.key,
-                    ),
-                  })
-                }
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-        </section>
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-zinc-200">Sale phases</h2>
-          {phases.map((phase) => (
-            <article
-              className={`${adminCard} flex flex-wrap items-center gap-4`}
-              key={phase.id}
-            >
-              <div className="min-w-40 flex-1">
-                <strong className="text-sm text-zinc-200">{phase.name}</strong>
-                <p className="mt-1 text-xs text-zinc-500">
-                  {new Date(phase.opens_at).toLocaleString()} –{" "}
-                  {new Date(phase.closes_at).toLocaleString()}
-                </p>
-              </div>
-              <label className={`${adminLabel} w-28`}>
-                Limit
-                <input
-                  className={adminInput}
-                  type="number"
-                  min="1"
-                  value={phase.max_limit}
-                  onChange={(event) =>
-                    setPhases(
-                      phases.map((item) =>
-                        item.id === phase.id
-                          ? { ...item, max_limit: Number(event.target.value) }
-                          : item,
-                      ),
-                    )
-                  }
-                />
-              </label>
-              <label className="flex items-center gap-2 text-xs text-zinc-400">
-                <input
-                  type="checkbox"
-                  checked={phase.force_closed}
-                  onChange={(event) =>
-                    setPhases(
-                      phases.map((item) =>
-                        item.id === phase.id
-                          ? { ...item, force_closed: event.target.checked }
-                          : item,
-                      ),
-                    )
-                  }
-                />{" "}
-                Force closed
-              </label>
-              <button
-                className={adminSecondaryButton}
-                onClick={async () => {
-                  const current = phases.find((item) => item.id === phase.id);
-                  if (!current) return;
-                  const { error } = await tedxSchema()
-                    .from("sale_phases")
-                    .update({
-                      max_limit: current.max_limit,
-                      force_closed: current.force_closed,
-                    })
-                    .eq("id", current.id);
-                  setMessage(error ? error.message : "Sale phase updated.");
-                }}
-              >
-                Save phase
-              </button>
-            </article>
-          ))}
-          <form className={`${adminCard} grid gap-4`} onSubmit={createPhase}>
-            <h3 className="text-sm font-semibold text-zinc-200">
-              Add sale phase
-            </h3>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className={adminLabel}>
-                Name
-                <input
-                  className={adminInput}
-                  required
-                  value={phaseName}
-                  onChange={(event) => setPhaseName(event.target.value)}
-                />
-              </label>
-              <label className={adminLabel}>
-                Opens
-                <input
-                  className={adminInput}
-                  required
-                  type="datetime-local"
-                  value={phaseOpens}
-                  onChange={(event) => setPhaseOpens(event.target.value)}
-                />
-              </label>
-              <label className={adminLabel}>
-                Closes
-                <input
-                  className={adminInput}
-                  required
-                  type="datetime-local"
-                  value={phaseCloses}
-                  onChange={(event) => setPhaseCloses(event.target.value)}
-                />
-              </label>
-              <label className={adminLabel}>
-                Maximum registrations
-                <input
-                  className={adminInput}
-                  required
-                  type="number"
-                  min="1"
-                  value={phaseLimit}
-                  onChange={(event) => setPhaseLimit(event.target.value)}
-                />
-              </label>
-            </div>
-            <button className={`${adminButton} w-fit`}>Add phase</button>
-          </form>
-        </section>
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-zinc-200">
-            Extensible ticket types
-          </h2>
-          {tickets.map((ticket) => (
-            <article className={`${adminCard} grid gap-4`} key={ticket.id}>
-              <label className={adminLabel}>
-                Label
-                <input
-                  className={adminInput}
-                  value={ticket.label}
-                  onChange={(event) =>
-                    setTickets(
-                      tickets.map((item) =>
-                        item.id === ticket.id
-                          ? { ...item, label: event.target.value }
-                          : item,
-                      ),
-                    )
-                  }
-                />
-              </label>
-              <label className={adminLabel}>
-                Fields JSON
-                <textarea
-                  className={adminTextarea}
-                  rows={7}
-                  value={ticket.fieldsText}
-                  onChange={(event) =>
-                    setTickets(
-                      tickets.map((item) =>
-                        item.id === ticket.id
-                          ? { ...item, fieldsText: event.target.value }
-                          : item,
-                      ),
-                    )
-                  }
-                />
-              </label>
-              <div className="flex flex-wrap gap-5">
-                <label className="flex items-center gap-2 text-xs text-zinc-400">
+              <h2 className="mb-3 mt-8 text-sm font-medium first:mt-0">
+                Event
+              </h2>
+              <div className={adminCard}>
+                <AdminRow label="Event name">
                   <input
-                    type="checkbox"
-                    checked={ticket.needs_id_card}
+                    className={adminInput}
+                    required
                     onChange={(event) =>
-                      setTickets(
-                        tickets.map((item) =>
-                          item.id === ticket.id
-                            ? { ...item, needs_id_card: event.target.checked }
-                            : item,
-                        ),
-                      )
+                      editSettings({ event_name: event.target.value })
                     }
-                  />{" "}
-                  Requires ID card
-                </label>
-                <label className="flex items-center gap-2 text-xs text-zinc-400">
+                    value={settings.event_name}
+                  />
+                </AdminRow>
+                <AdminRow hint="Leave empty until confirmed" label="Venue">
                   <input
-                    type="checkbox"
-                    checked={ticket.active}
+                    className={adminInput}
                     onChange={(event) =>
-                      setTickets(
-                        tickets.map((item) =>
-                          item.id === ticket.id
-                            ? { ...item, active: event.target.checked }
-                            : item,
-                        ),
-                      )
+                      editSettings({ venue: event.target.value })
                     }
-                  />{" "}
-                  Active
-                </label>
+                    value={settings.venue ?? ""}
+                  />
+                </AdminRow>
+                <AdminRow
+                  hint="Leave empty until confirmed"
+                  label="Event starts"
+                >
+                  <AdminDatePicker
+                    label="Event starts"
+                    onChange={(starts_at) => editSettings({ starts_at })}
+                    optional
+                    value={settings.starts_at}
+                  />
+                </AdminRow>
+                <AdminRow label="Certificate release">
+                  <AdminDatePicker
+                    label="Certificate release"
+                    onChange={(certificates_release_at) => editSettings({ certificates_release_at })}
+                    optional
+                    value={settings.certificates_release_at}
+                  />
+                </AdminRow>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {phases.map((phase) => (
-                  <label className={adminLabel} key={phase.id}>
-                    Price for {phase.name}
+              <h2 className="mb-3 mt-8 text-sm font-medium first:mt-0">
+                Seats
+              </h2>
+              <div className={adminCard}>
+                <AdminRow hint="Total seats for the event" label="Capacity">
+                  <input
+                    className={adminInput}
+                    min="1"
+                    type="number"
+                    onChange={(event) =>
+                      editSettings({ capacity: Number(event.target.value) })
+                    }
+                    value={settings.capacity}
+                  />
+                </AdminRow>
+                <AdminRow
+                  hint="Minutes a seat stays reserved during payment"
+                  label="Seat hold"
+                >
+                  <input
+                    className={adminInput}
+                    max="60"
+                    min="1"
+                    type="number"
+                    onChange={(event) =>
+                      editSettings({ hold_minutes: Number(event.target.value) })
+                    }
+                    value={settings.hold_minutes}
+                  />
+                </AdminRow>
+              </div>
+              <h2 className="mb-3 mt-8 text-sm font-medium first:mt-0">
+                Payment
+              </h2>
+              <div className={adminCard}>
+                <AdminRow label="UPI ID">
+                  <input
+                    className={adminInput}
+                    onChange={(event) =>
+                      editSettings({ upi_id: event.target.value })
+                    }
+                    value={settings.upi_id ?? ""}
+                  />
+                </AdminRow>
+                <AdminRow label="Payee name">
+                  <input
+                    className={adminInput}
+                    onChange={(event) =>
+                      editSettings({ payee_name: event.target.value })
+                    }
+                    value={settings.payee_name ?? ""}
+                  />
+                </AdminRow>
+                <AdminRow
+                  hint={
+                    settings.payment_qr_path || "No QR uploaded. Max 500 KB"
+                  }
+                  label="Payment QR image"
+                >
+                  <input
+                    accept="image/jpeg,image/png,image/webp"
+                    className={`${adminInput} py-1.5 text-xs`}
+                    onChange={(event) => void uploadQr(event.target.files?.[0])}
+                    type="file"
+                  />
+                </AdminRow>
+              </div>
+              {saveBar}
+            </form>
+          )}
+
+          {section === "Sale phases" && (
+            <div className="space-y-6">
+              {phases.map((phase) => (
+                <form
+                  className={adminCard}
+                  key={phase.id}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void savePhase(phase);
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+                    <div>
+                      <h2 className="font-medium">{phase.name}</h2>
+                      <p className="mt-0.5 text-xs text-fg-muted">
+                        {new Date(phase.opens_at).toLocaleString()} to{" "}
+                        {new Date(phase.closes_at).toLocaleString()}
+                      </p>
+                    </div>
+                    {phase.force_closed && (
+                      <AdminBadge tone="warning">Closed</AdminBadge>
+                    )}
+                  </div>
+                  <AdminRow label="Maximum registrations">
                     <input
                       className={adminInput}
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={ticket.prices[phase.id] ?? ""}
+                      min="1"
                       onChange={(event) =>
-                        setTickets(
-                          tickets.map((item) => {
-                            if (item.id !== ticket.id) return item;
-                            const prices = { ...item.prices };
-                            if (event.target.value === "")
-                              delete prices[phase.id];
-                            else prices[phase.id] = Number(event.target.value);
-                            return { ...item, prices };
-                          }),
-                        )
+                        editPhase(phase.id, {
+                          max_limit: Number(event.target.value),
+                        })
                       }
+                      type="number"
+                      value={phase.max_limit}
                     />
-                  </label>
-                ))}
-              </div>
-              <button
-                className={`${adminButton} w-fit`}
-                onClick={() => void saveTicket(ticket)}
-              >
-                Save ticket type
-              </button>
-            </article>
-          ))}
-          <form className={`${adminCard} grid gap-4`} onSubmit={createTicket}>
-            <h3 className="text-sm font-semibold text-zinc-200">
-              Add ticket type
-            </h3>
-            <label className={adminLabel}>
-              Label
-              <input
-                className={adminInput}
-                required
-                value={newLabel}
-                onChange={(event) => setNewLabel(event.target.value)}
-              />
-            </label>
-            <label className={adminLabel}>
-              Fields JSON
-              <textarea
-                className={adminTextarea}
-                rows={6}
-                value={newFields}
-                onChange={(event) => setNewFields(event.target.value)}
-              />
-            </label>
-            <label className="flex items-center gap-2 text-xs text-zinc-400">
-              <input
-                type="checkbox"
-                checked={newNeedsId}
-                onChange={(event) => setNewNeedsId(event.target.checked)}
-              />{" "}
-              Requires ID card
-            </label>
-            <button className={`${adminButton} w-fit`}>Add ticket type</button>
-          </form>
-        </section>
+                  </AdminRow>
+                  <AdminRow
+                    hint="Stops sales in this phase immediately"
+                    label="Force closed"
+                  >
+                    <input
+                      checked={phase.force_closed}
+                      onChange={(event) =>
+                        editPhase(phase.id, {
+                          force_closed: event.target.checked,
+                        })
+                      }
+                      type="checkbox"
+                    />
+                  </AdminRow>
+                  <footer className="flex justify-end border-t border-line px-5 py-3">
+                    <button className={adminSecondaryButton}>Save phase</button>
+                  </footer>
+                </form>
+              ))}
+              <form className={adminCard} onSubmit={createPhase}>
+                <h2 className="border-b border-line px-5 py-3 font-medium">
+                  New sale phase
+                </h2>
+                <AdminRow label="Name">
+                  <input
+                    className={adminInput}
+                    onChange={(event) => setPhaseName(event.target.value)}
+                    required
+                    value={phaseName}
+                  />
+                </AdminRow>
+                <AdminRow label="Opens">
+                  <AdminDatePicker
+                    label="Opens"
+                    onChange={setPhaseOpens}
+                    value={phaseOpens}
+                  />
+                </AdminRow>
+                <AdminRow label="Closes">
+                  <AdminDatePicker
+                    after={phaseOpens}
+                    label="Closes"
+                    onChange={setPhaseCloses}
+                    value={phaseCloses}
+                  />
+                </AdminRow>
+                <AdminRow label="Maximum registrations">
+                  <input
+                    className={adminInput}
+                    min="1"
+                    onChange={(event) => setPhaseLimit(event.target.value)}
+                    required
+                    type="number"
+                    value={phaseLimit}
+                  />
+                </AdminRow>
+                <footer className="flex justify-end border-t border-line px-5 py-3">
+                  <button className={adminButton}>Add phase</button>
+                </footer>
+              </form>
+            </div>
+          )}
+
+          {section === "Ticket types" && (
+            <div className="space-y-6">
+              {tickets.map((ticket) => (
+                <form
+                  className={adminCard}
+                  key={ticket.id}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void saveTicket(ticket);
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+                    <h2 className="font-medium">{ticket.label}</h2>
+                    <AdminBadge tone={ticket.active ? "success" : "neutral"}>
+                      {ticket.active ? "Active" : "Inactive"}
+                    </AdminBadge>
+                  </div>
+                  <AdminRow label="Label">
+                    <input
+                      className={adminInput}
+                      onChange={(event) =>
+                        editTicket(ticket.id, { label: event.target.value })
+                      }
+                      required
+                      value={ticket.label}
+                    />
+                  </AdminRow>
+                  {phases.map((phase) => (
+                    <AdminRow
+                      hint="Leave empty to stop sales in this phase"
+                      key={phase.id}
+                      label={`Price for ${phase.name}`}
+                    >
+                      <input
+                        className={adminInput}
+                        min="0"
+                        onChange={(event) =>
+                          editPrice(ticket, phase.id, event.target.value)
+                        }
+                        step="0.01"
+                        type="number"
+                        value={ticket.prices[phase.id] ?? ""}
+                      />
+                    </AdminRow>
+                  ))}
+                  <AdminRow label="Requires ID card">
+                    <input
+                      checked={ticket.needs_id_card}
+                      onChange={(event) =>
+                        editTicket(ticket.id, {
+                          needs_id_card: event.target.checked,
+                        })
+                      }
+                      type="checkbox"
+                    />
+                  </AdminRow>
+                  <AdminRow label="Active">
+                    <input
+                      checked={ticket.active}
+                      onChange={(event) =>
+                        editTicket(ticket.id, { active: event.target.checked })
+                      }
+                      type="checkbox"
+                    />
+                  </AdminRow>
+                  <AdminRow hint="JSON list of form fields" label="Fields">
+                    <textarea
+                      className={adminTextarea}
+                      onChange={(event) =>
+                        editTicket(ticket.id, {
+                          fieldsText: event.target.value,
+                        })
+                      }
+                      rows={7}
+                      value={ticket.fieldsText}
+                    />
+                  </AdminRow>
+                  <footer className="flex justify-end border-t border-line px-5 py-3">
+                    <button className={adminSecondaryButton}>
+                      Save ticket type
+                    </button>
+                  </footer>
+                </form>
+              ))}
+              <form className={adminCard} onSubmit={createTicket}>
+                <h2 className="border-b border-line px-5 py-3 font-medium">
+                  New ticket type
+                </h2>
+                <AdminRow label="Label">
+                  <input
+                    className={adminInput}
+                    onChange={(event) => setNewLabel(event.target.value)}
+                    required
+                    value={newLabel}
+                  />
+                </AdminRow>
+                <AdminRow label="Requires ID card">
+                  <input
+                    checked={newNeedsId}
+                    onChange={(event) => setNewNeedsId(event.target.checked)}
+                    type="checkbox"
+                  />
+                </AdminRow>
+                <AdminRow hint="JSON list of form fields" label="Fields">
+                  <textarea
+                    className={adminTextarea}
+                    onChange={(event) => setNewFields(event.target.value)}
+                    rows={6}
+                    value={newFields}
+                  />
+                </AdminRow>
+                <footer className="flex justify-end border-t border-line px-5 py-3">
+                  <button className={adminButton}>Add ticket type</button>
+                </footer>
+              </form>
+            </div>
+          )}
+        </div>
       </div>
     </AdminShell>
   );

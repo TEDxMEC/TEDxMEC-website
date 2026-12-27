@@ -1,75 +1,142 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  LuArmchair,
+  LuChartNoAxesColumn,
+  LuCircleCheck,
+  LuReceipt,
+  LuRefreshCw,
+  LuSalad,
+  LuTicket,
+  LuTriangleAlert,
+} from "react-icons/lu";
+import type { IconType } from "react-icons";
 import AdminShell from "@/components/AdminShell";
 import {
-  AdminCard,
-  AdminPageTitle,
-  adminSecondaryButton,
+  AdminNotice,
+  adminCard,
+  adminIconButton,
+  adminMono,
 } from "@/components/AdminPrimitives";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { watchTedxTable } from "@/lib/realtime";
 
-type Counts = {
-  registered: number;
-  checked_in: number;
-  refund_due: number;
-  seats_left: number;
-  veg: number;
-  non_veg: number;
+type Row = {
+  status: string;
+  payment_check: string;
+  checked_in_at: string | null;
+  food_pref: string;
+  created_at: string;
 };
-type DayCount = { label: string; value: number };
+type Bar = { label: string; value: number };
+
+function lastSevenDays(dates: (string | null)[]): Bar[] {
+  return Array.from({ length: 7 }, (_, index) => {
+    const day = new Date();
+    day.setDate(day.getDate() - (6 - index));
+    const key = day.toLocaleDateString();
+    return {
+      label: day.toLocaleDateString(undefined, { weekday: "short" }),
+      value: dates.filter(
+        (date) => date && new Date(date).toLocaleDateString() === key,
+      ).length,
+    };
+  });
+}
+
+function Stat({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: IconType;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex items-center gap-4">
+      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-md border border-line bg-surface text-fg-light">
+        <Icon aria-hidden="true" size={18} strokeWidth={1.5} />
+      </span>
+      <div className="min-w-0">
+        <p className={adminMono}>{label}</p>
+        <p className="mt-1 truncate text-base">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+function ChartCard({ title, bars }: { title: string; bars: Bar[] }) {
+  const total = bars.reduce((sum, bar) => sum + bar.value, 0);
+  const highest = Math.max(1, ...bars.map((bar) => bar.value));
+  return (
+    <section className={adminCard}>
+      <div className="px-4 pt-4">
+        <h3 className={adminMono}>{title}</h3>
+        <p className="mt-1 text-lg text-fg-light">{total}</p>
+      </div>
+      <div className="m-4 mt-3 h-44 border-t border-line pt-3">
+        {total === 0 ? (
+          <div className="grid h-full place-content-center justify-items-center gap-2 text-xs text-fg-muted">
+            <LuChartNoAxesColumn aria-hidden="true" size={18} />
+            No data yet
+          </div>
+        ) : (
+          <div className="flex h-full gap-2">
+            {bars.map((bar) => (
+              <div
+                className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-[11px] text-fg-muted"
+                key={bar.label}
+              >
+                <span className="text-fg-light">{bar.value}</span>
+                <div className="flex w-full flex-1 items-end">
+                  <div
+                    className="w-full rounded-t-sm bg-maroon-line"
+                    style={{
+                      height: `${(bar.value / highest) * 100}%`,
+                    }}
+                  />
+                </div>
+                <span className="max-w-full truncate">{bar.label}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export default function AdminHome() {
-  const [counts, setCounts] = useState<Counts | null>(null);
-  const [trend, setTrend] = useState<DayCount[]>([]);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [seatsLeft, setSeatsLeft] = useState(0);
+  const [eventName, setEventName] = useState("TEDxMEC");
+  const [capacity, setCapacity] = useState<number | null>(null);
   const [message, setMessage] = useState("Loading dashboard…");
+
+  async function refresh() {
+    const db = tedxSchema();
+    const [registrations, seats, config] = await Promise.all([
+      db
+        .from("registrations")
+        .select("status,payment_check,checked_in_at,food_pref,created_at"),
+      db.rpc("seats_left"),
+      db.rpc("public_sale_config"),
+    ]);
+    const error = registrations.error ?? seats.error ?? config.error;
+    if (error) return setMessage(error.message);
+    setRows((registrations.data ?? []) as Row[]);
+    setSeatsLeft(Number(seats.data ?? 0));
+    setEventName(config.data?.[0]?.event_name ?? "TEDxMEC");
+    setCapacity(config.data?.[0]?.capacity ?? null);
+    setMessage("");
+  }
 
   useEffect(() => {
     let active = true;
     async function load() {
-      const db = tedxSchema();
-      const [rows, seats] = await Promise.all([
-        db
-          .from("registrations")
-          .select("status,checked_in_at,food_pref,created_at"),
-        db.rpc("seats_left"),
-      ]);
-      if (!active) return;
-      if (rows.error) setMessage(rows.error.message);
-      else if (seats.error) setMessage(seats.error.message);
-      else {
-        const data = rows.data ?? [];
-        setCounts({
-          registered: data.filter((row) => row.status === "registered").length,
-          checked_in: data.filter((row) => row.checked_in_at !== null).length,
-          refund_due: data.filter((row) => row.status === "refund_due").length,
-          seats_left: Number(seats.data ?? 0),
-          veg: data.filter(
-            (row) => row.status === "registered" && row.food_pref === "veg",
-          ).length,
-          non_veg: data.filter(
-            (row) => row.status === "registered" && row.food_pref === "non-veg",
-          ).length,
-        });
-        const dates = Array.from({ length: 7 }, (_, index) => {
-          const date = new Date();
-          date.setDate(date.getDate() - (6 - index));
-          return date;
-        });
-        setTrend(
-          dates.map((date) => {
-            const key = date.toLocaleDateString();
-            return {
-              label: date.toLocaleDateString(undefined, { weekday: "short" }),
-              value: data.filter(
-                (row) => new Date(row.created_at).toLocaleDateString() === key,
-              ).length,
-            };
-          }),
-        );
-        setMessage("");
-      }
+      if (active) await refresh();
     }
     void load();
     const stop = watchTedxTable("registrations", load);
@@ -79,67 +146,138 @@ export default function AdminHome() {
     };
   }, []);
 
-  const maxTrend = Math.max(1, ...trend.map((day) => day.value));
+  const registered = rows?.filter((row) => row.status === "registered") ?? [];
+  const checkedIn = rows?.filter((row) => row.checked_in_at) ?? [];
+  const refundDue = rows?.filter((row) => row.status === "refund_due") ?? [];
+  const mismatched =
+    rows?.filter((row) => row.payment_check === "mismatch") ?? [];
+  const veg = registered.filter((row) => row.food_pref === "veg").length;
+  const nonVeg = registered.filter((row) => row.food_pref === "non-veg").length;
+  const filled =
+    capacity === null
+      ? 0
+      : Math.min(100, Math.max(0, ((capacity - seatsLeft) / capacity) * 100));
+
   return (
     <AdminShell adminOnly={false}>
-      <div className="space-y-5">
-        <AdminPageTitle
-          title="Dashboard"
-          action={
-            <button
-              className={adminSecondaryButton}
-              onClick={() => window.location.reload()}
-            >
-              Refresh
-            </button>
-          }
-        />
-        {message && (
-          <p
-            className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-400"
-            role="status"
-          >
-            {message}
-          </p>
-        )}
-        {counts && (
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-            {Object.entries(counts).map(([key, value]) => (
-              <AdminCard className="grid min-h-24 content-between" key={key}>
-                <span className="text-xs capitalize text-zinc-500">
-                  {key.replaceAll("_", " ")}
-                </span>
-                <strong className="text-2xl font-semibold tracking-tight text-zinc-100">
-                  {value}
-                </strong>
-              </AdminCard>
-            ))}
-          </div>
-        )}
-        <AdminCard>
-          <h2 className="text-sm font-semibold text-zinc-200">
-            Registrations · last seven days
-          </h2>
-          <div className="mt-5 flex h-44 items-end justify-around gap-3 border-b border-zinc-800 pb-2">
-            {trend.map((day) => (
-              <div
-                className="flex h-full min-w-8 flex-1 flex-col items-center justify-end gap-2"
-                key={day.label}
-              >
-                <span className="text-[11px] text-zinc-500">{day.value}</span>
-                <div className="flex h-28 w-full max-w-12 items-end rounded-t bg-zinc-900">
-                  <i
-                    className="w-full rounded-t bg-[#eb0028]"
-                    style={{
-                      height: `${Math.max(3, (day.value / maxTrend) * 100)}%`,
-                    }}
+      <AdminNotice>{message}</AdminNotice>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {rows && (
+          <div className="mx-auto w-full max-w-[1578px] px-4 pb-16 sm:px-6">
+            <div className="grid lg:grid-cols-2">
+              <div className="py-10">
+                <h1 className="font-title text-3xl font-medium">{eventName}</h1>
+                <p className="mt-2 text-[15px] text-fg-light">
+                  Registrations and check-ins, updated live
+                </p>
+                <div className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+                  <Stat
+                    icon={LuTicket}
+                    label="Registered"
+                    value={String(registered.length)}
+                  />
+                  <Stat
+                    icon={LuArmchair}
+                    label="Seats left"
+                    value={String(seatsLeft)}
+                  />
+                  <Stat
+                    icon={LuCircleCheck}
+                    label="Checked in"
+                    value={String(checkedIn.length)}
+                  />
+                  <Stat
+                    icon={LuSalad}
+                    label="Food"
+                    value={`${veg} veg · ${nonVeg} non-veg`}
+                  />
+                  <Stat
+                    icon={LuReceipt}
+                    label="Refund due"
+                    value={String(refundDue.length)}
+                  />
+                  <Stat
+                    icon={LuTriangleAlert}
+                    label="Payment mismatch"
+                    value={String(mismatched.length)}
                   />
                 </div>
-                <span className="text-[11px] text-zinc-500">{day.label}</span>
               </div>
-            ))}
+              <div className="grid min-h-72 place-items-center border-line bg-[radial-gradient(rgb(242_242_242/0.09)_1px,transparent_1px)] bg-[size:24px_24px] lg:border-b lg:border-x">
+                <section className="w-full max-w-[300px] rounded-lg border border-line bg-surface">
+                  <div className="flex items-start gap-3 p-3">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-maroon-line bg-maroon text-white">
+                      <LuArmchair aria-hidden="true" size={16} />
+                    </span>
+                    <div>
+                      <h2 className="font-medium">Seats</h2>
+                      <p className="text-fg-light">
+                        {capacity === null
+                          ? "Capacity not set"
+                          : `${capacity - seatsLeft} of ${capacity} taken`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-3 pb-3">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-overlay">
+                      <div
+                        className="h-full rounded-full bg-maroon-line"
+                        style={{ width: `${filled}%` }}
+                      />
+                    </div>
+                  </div>
+                  <p className="border-t border-line px-3 py-2 text-xs text-fg-light">
+                    <span className="text-fg">{seatsLeft}</span> left ·{" "}
+                    <span className="text-fg">{checkedIn.length}</span> checked
+                    in
+                  </p>
+                </section>
+              </div>
+            </div>
+            <div className="mb-4 mt-10 flex items-center justify-between gap-3">
+              <h2 className="text-lg">
+                {rows.length}{" "}
+                <span className="text-fg-light">total registrations</span>
+              </h2>
+              <button
+                aria-label="Refresh"
+                className={adminIconButton}
+                onClick={() => void refresh()}
+              >
+                <LuRefreshCw aria-hidden="true" size={14} />
+              </button>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <ChartCard
+                bars={lastSevenDays(rows.map((row) => row.created_at))}
+                title="New, last 7 days"
+              />
+              <ChartCard
+                bars={lastSevenDays(rows.map((row) => row.checked_in_at))}
+                title="Check-ins, last 7 days"
+              />
+              <ChartCard
+                bars={["unchecked", "verified", "mismatch"].map((state) => ({
+                  label: state,
+                  value: registered.filter((row) => row.payment_check === state)
+                    .length,
+                }))}
+                title="Payment review"
+              />
+              <ChartCard
+                bars={[
+                  { label: "veg", value: veg },
+                  { label: "non-veg", value: nonVeg },
+                  {
+                    label: "not selected",
+                    value: registered.length - veg - nonVeg,
+                  },
+                ]}
+                title="Food preference"
+              />
+            </div>
           </div>
-        </AdminCard>
+        )}
       </div>
     </AdminShell>
   );

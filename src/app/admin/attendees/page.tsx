@@ -1,18 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  LuCircleCheck,
+  LuCircleDashed,
+  LuColumns3,
+  LuDownload,
+  LuPlus,
+  LuRefreshCw,
+  LuUsers,
+} from "react-icons/lu";
 import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { watchTedxTable } from "@/lib/realtime";
+import { columnsFor, type CustomColumn } from "@/lib/customColumns";
+import { AdminColumns } from "@/components/AdminColumns";
+import { AdminWalkIn } from "@/components/AdminWalkIn";
 import {
-  AdminPageTitle,
+  AdminGrid,
+  customGridColumns,
+  exportCsv,
+  type GridColumn,
+} from "@/components/AdminGrid";
+import {
+  AdminBadge,
+  AdminNotice,
+  AdminToolbar,
   adminButton,
-  adminInput,
-  adminLabel,
-  adminTable,
-  adminTd,
-  adminTh,
+  adminIconButton,
+  adminSecondaryButton,
 } from "@/components/AdminPrimitives";
 
 type Attendee = {
@@ -26,12 +43,33 @@ type Attendee = {
   checked_in_at: string | null;
   ticket_code: string | null;
   ticket_type: { label: string } | null;
+  custom: Record<string, unknown>;
 };
+
+const views = [
+  { label: "All attendees", icon: LuUsers },
+  { label: "Checked in", icon: LuCircleCheck },
+  { label: "Not checked in", icon: LuCircleDashed },
+];
+
+function matchesView(row: Attendee, view: string) {
+  if (view === "Checked in") return Boolean(row.checked_in_at);
+  if (view === "Not checked in")
+    return row.status === "registered" && !row.checked_in_at;
+  return true;
+}
 
 export default function AdminAttendees() {
   const [rows, setRows] = useState<Attendee[]>([]);
   const [role, setRole] = useState("");
   const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [customColumns, setCustomColumns] = useState<CustomColumn[]>([]);
+  const [showAdd, setShowAdd] = useState(false);
+  const [showColumns, setShowColumns] = useState(false);
+  const closeAdd = useCallback(() => setShowAdd(false), []);
+  const closeColumns = useCallback(() => setShowColumns(false), []);
+  const [view, setView] = useState("All attendees");
   const [message, setMessage] = useState("Loading attendee list…");
 
   async function refresh() {
@@ -44,16 +82,27 @@ export default function AdminAttendees() {
         .maybeSingle();
       setRole(profile?.role ?? "");
     }
-    const { data, error } = await tedxSchema()
-      .from("registrations")
-      .select(
-        "id,version,name,email,phone,status,food_pref,checked_in_at,ticket_code,ticket_type:ticket_types(label)",
-      )
-      .order("name")
-      .limit(1000);
+    const [rowsResult, settingsResult] = await Promise.all([
+      tedxSchema()
+        .from("registrations")
+        .select(
+          "id,version,name,email,phone,status,food_pref,checked_in_at,ticket_code,custom,ticket_type:ticket_types(label)",
+        )
+        .order("name")
+        .limit(1000),
+      tedxSchema()
+        .from("settings")
+        .select("custom_columns")
+        .eq("singleton", true)
+        .single(),
+    ]);
+    const error = rowsResult.error ?? settingsResult.error;
     if (error) setMessage(error.message);
     else {
-      setRows((data ?? []) as unknown as Attendee[]);
+      setRows((rowsResult.data ?? []) as unknown as Attendee[]);
+      setCustomColumns(
+        columnsFor(settingsResult.data?.custom_columns, "registrations"),
+      );
       setMessage("");
     }
   }
@@ -71,102 +120,204 @@ export default function AdminAttendees() {
     };
   }, []);
 
+  async function update(row: Attendee, changes: Record<string, unknown>) {
+    setMessage("Saving…");
+    const { error } = await tedxSchema().rpc("admin_update_registration", {
+      registration: row.id,
+      expected_version: row.version,
+      changes,
+    });
+    if (!error) await refresh();
+    setMessage(error ? error.message : "Attendee updated.");
+  }
+
   async function undo(row: Attendee) {
     if (!window.confirm(`Undo check-in for ${row.name}?`)) return;
     const { error } = await tedxSchema().rpc("undo_check_in", {
       registration: row.id,
       expected_version: row.version,
     });
-    setMessage(error ? error.message : "Check-in undone.");
     if (!error) await refresh();
+    setMessage(error ? error.message : "Check-in undone.");
   }
 
-  const visible = rows.filter((row) =>
-    `${row.name} ${row.email} ${row.ticket_type?.label ?? ""}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
+  const visible = rows.filter(
+    (row) =>
+      matchesView(row, view) &&
+      `${row.name} ${row.email} ${row.ticket_type?.label ?? ""}`
+        .toLowerCase()
+        .includes(query.toLowerCase()),
   );
-  return (
-    <AdminShell adminOnly={false}>
-      <div className="space-y-5">
-        <AdminPageTitle
-          title="Attendees"
-          action={
-            <button className={adminButton} onClick={() => void refresh()}>
-              Refresh
-            </button>
+
+  const isAdmin = role === "admin";
+  const columns: GridColumn<Attendee>[] = [
+    {
+      key: "name",
+      label: "name",
+      type: "text",
+      width: 220,
+      value: (row) => row.name,
+    },
+    {
+      key: "email",
+      label: "email",
+      type: "text",
+      width: 250,
+      value: (row) => row.email,
+    },
+    {
+      key: "phone",
+      label: "phone",
+      type: "text",
+      width: 160,
+      value: (row) => row.phone,
+      save: isAdmin
+        ? (row, phone) => void update(row, { phone })
+        : undefined,
+    },
+    {
+      key: "ticket",
+      label: "ticket",
+      type: "type",
+      width: 150,
+      value: (row) => row.ticket_type?.label,
+    },
+    {
+      key: "food",
+      label: "food",
+      type: "text",
+      width: 140,
+      value: (row) => row.food_pref,
+      options: ["Not selected", "veg", "non-veg"],
+      save: isAdmin
+        ? (row, food_pref) => void update(row, { food_pref })
+        : undefined,
+    },
+    {
+      key: "status",
+      label: "status",
+      type: "enum",
+      width: 150,
+      value: (row) => row.status,
+      cell: (row) => (
+        <AdminBadge tone={row.status === "registered" ? "success" : "neutral"}>
+          {row.status.replaceAll("_", " ")}
+        </AdminBadge>
+      ),
+    },
+    {
+      key: "checked_in",
+      label: "checked_in_at",
+      type: "timestamp",
+      width: 320,
+      value: (row) => row.checked_in_at,
+      cell: (row) =>
+        row.checked_in_at ? (
+          <span className="flex items-center justify-between gap-2">
+            {new Date(row.checked_in_at).toLocaleString()}
+            {isAdmin && (
+              <button
+                className={adminSecondaryButton}
+                onClick={() => void undo(row)}
+              >
+                Undo
+              </button>
+            )}
+          </span>
+        ) : (
+          <span className="text-fg-muted">NULL</span>
+        ),
+    },
+    ...customGridColumns<Attendee>(
+      customColumns,
+      isAdmin
+        ? (row, custom) => {
+            void update(row, { custom });
           }
-        />
-        <label className={`${adminLabel} max-w-sm`}>
-          Search
-          <input
-            className={adminInput}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-        {message && (
-          <p
-            className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-400"
-            role="status"
-          >
-            {message}
-          </p>
+        : undefined,
+    ),
+  ];
+
+  return (
+    <AdminShell
+      adminOnly={false}
+      panel={{
+        title: "Attendees",
+        items: views.map((item) => ({
+          ...item,
+          active: view === item.label,
+          count: rows.filter((row) => matchesView(row, item.label)).length,
+          onSelect: () => {
+            setView(item.label);
+            setSelected([]);
+          },
+        })),
+      }}
+    >
+      <AdminToolbar
+        onQuery={setQuery}
+        placeholder="Filter by name, email, ticket…"
+        query={query}
+      >
+        {isAdmin && (
+          <>
+            <button
+              className={adminSecondaryButton}
+              onClick={() => setShowColumns(true)}
+            >
+              <LuColumns3 aria-hidden="true" size={14} />
+              Add column
+            </button>
+            <button
+              className={adminSecondaryButton}
+              onClick={() =>
+                exportCsv(
+                  "attendees",
+                  columns,
+                  selected.length > 0
+                    ? visible.filter((row) => selected.includes(row.id))
+                    : visible,
+                )
+              }
+            >
+              <LuDownload aria-hidden="true" size={14} />
+              {selected.length > 0 ? `Export ${selected.length}` : "Export CSV"}
+            </button>
+          </>
         )}
-        <div className="overflow-x-auto rounded-md border border-zinc-800">
-          <table className={`${adminTable} min-w-[850px]`}>
-            <thead>
-              <tr>
-                {[
-                  "Name",
-                  "Email",
-                  "Contact",
-                  "Ticket",
-                  "Food",
-                  "Status",
-                  "Check-in",
-                  ...(role === "admin" ? ["Action"] : []),
-                ].map((heading) => (
-                  <th className={adminTh} key={heading}>
-                    {heading}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => (
-                <tr className="hover:bg-zinc-900/60" key={row.id}>
-                  <td className={adminTd}>{row.name}</td>
-                  <td className={adminTd}>{row.email}</td>
-                  <td className={adminTd}>{row.phone ?? "—"}</td>
-                  <td className={adminTd}>{row.ticket_type?.label ?? "—"}</td>
-                  <td className={adminTd}>{row.food_pref}</td>
-                  <td className={`${adminTd} capitalize`}>
-                    {row.status.replaceAll("_", " ")}
-                  </td>
-                  <td className={adminTd}>
-                    {row.checked_in_at
-                      ? new Date(row.checked_in_at).toLocaleString()
-                      : "Not checked in"}
-                  </td>
-                  {role === "admin" && (
-                    <td className={adminTd}>
-                      {row.checked_in_at && (
-                        <button
-                          className="text-xs font-medium text-rose-300 hover:text-rose-200"
-                          onClick={() => void undo(row)}
-                        >
-                          Undo check-in
-                        </button>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        <button
+          aria-label="Refresh"
+          className={adminIconButton}
+          onClick={() => void refresh()}
+        >
+          <LuRefreshCw aria-hidden="true" size={14} />
+        </button>
+        {isAdmin && (
+          <button className={adminButton} onClick={() => setShowAdd(true)}>
+            <LuPlus aria-hidden="true" size={14} />
+            Add row
+          </button>
+        )}
+      </AdminToolbar>
+      <AdminNotice>{message}</AdminNotice>
+      <AdminGrid
+        columns={columns}
+        empty={message ? "" : "No attendees in this view"}
+        name="attendees"
+        onSelect={setSelected}
+        rowId={(row) => row.id}
+        rows={visible}
+        selected={selected}
+      />
+      {showAdd && <AdminWalkIn onAdded={refresh} onClose={closeAdd} />}
+      {showColumns && (
+        <AdminColumns
+          columns={customColumns}
+          onChange={refresh}
+          onClose={closeColumns}
+          table="registrations"
+        />
+      )}
     </AdminShell>
   );
 }

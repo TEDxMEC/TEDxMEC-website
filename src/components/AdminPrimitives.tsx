@@ -1,20 +1,156 @@
-import type { ReactNode } from "react";
+"use client";
 
-export const adminButton = "inline-flex min-h-9 items-center justify-center rounded-md border border-[#eb0028] bg-[#eb0028] px-3.5 text-sm font-medium text-white transition hover:bg-[#c90023] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400";
-export const adminSecondaryButton = "inline-flex min-h-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-900 px-3.5 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50";
-export const adminInput = "min-h-9 w-full rounded-md border border-zinc-700 bg-[#0c0c0c] px-3 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-rose-700 focus:ring-1 focus:ring-rose-700";
-export const adminSelect = `${adminInput} pr-8`;
-export const adminTextarea = "w-full rounded-md border border-zinc-700 bg-[#0c0c0c] p-3 font-mono text-xs leading-5 text-zinc-100 outline-none focus:border-rose-700 focus:ring-1 focus:ring-rose-700";
-export const adminLabel = "grid gap-1.5 text-xs font-medium text-zinc-400";
-export const adminCard = "rounded-md border border-zinc-800 bg-[#151515] p-4 sm:p-5";
-export const adminTable = "w-full border-collapse text-left text-sm";
-export const adminTh = "sticky top-0 border-b border-zinc-800 bg-[#151515] px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500";
-export const adminTd = "border-b border-zinc-800/80 px-3 py-2.5 align-middle text-zinc-300";
+import { useEffect, type ReactNode } from "react";
+import { LuSearch, LuX } from "react-icons/lu";
 
-export function AdminPageTitle({ title, action }: { title: string; action?: ReactNode }) {
-  return <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500">TEDxMEC workspace</p><h1 className="mt-1 text-xl font-semibold tracking-tight text-zinc-100">{title}</h1></div>{action}</div>;
+const focusRing =
+  "outline-none focus-visible:ring-2 focus-visible:ring-maroon-line";
+const buttonBase = `inline-flex h-[26px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors disabled:opacity-50 ${focusRing}`;
+
+export const adminButton = `${buttonBase} bg-maroon text-white shadow-primary hover:bg-maroon-line active:bg-maroon-pressed`;
+export const adminSecondaryButton = `${buttonBase} bg-raised text-fg shadow-control hover:bg-hover active:bg-pressed`;
+export const adminDangerButton = `${buttonBase} border border-maroon-line text-maroon-text hover:bg-maroon/40 active:bg-maroon-pressed`;
+export const adminIconButton = `inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md bg-raised text-fg-light shadow-control transition-colors hover:bg-hover active:bg-pressed hover:text-fg ${focusRing}`;
+export const adminInput = `h-[34px] w-full rounded-md border border-line-strong bg-white/[0.03] px-3 text-[13px] text-fg placeholder:text-fg-muted ${focusRing}`;
+export const adminTextarea = `w-full rounded-md border border-line-strong bg-white/[0.03] p-3 font-code text-xs leading-5 text-fg ${focusRing}`;
+export const adminCard =
+  "overflow-hidden rounded-lg border border-line bg-surface";
+export const adminMono =
+  "font-code text-xs uppercase tracking-[0.08em] text-fg-muted";
+
+const badgeTones = {
+  neutral: "border-line-strong bg-white/[0.03] text-fg-light",
+  warning: "border-amber/30 bg-amber/10 text-amber",
+  success: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
+  danger: "border-maroon-line/60 bg-maroon/25 text-maroon-text",
+};
+
+export type BadgeTone = keyof typeof badgeTones;
+
+export function AdminBadge({
+  tone = "neutral",
+  children,
+}: {
+  tone?: BadgeTone;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={`inline-flex h-[18px] shrink-0 items-center whitespace-nowrap rounded-full border px-2 text-[10px] font-medium uppercase tracking-[0.07em] ${badgeTones[tone]}`}
+    >
+      {children}
+    </span>
+  );
 }
 
-export function AdminCard({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`${adminCard} ${className}`}>{children}</section>;
+export function AdminToolbar({
+  query,
+  onQuery,
+  placeholder,
+  children,
+}: {
+  query: string;
+  onQuery: (value: string) => void;
+  placeholder: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 md:py-0">
+      <label className="flex min-w-48 flex-1 items-center gap-3 text-fg-muted">
+        <LuSearch aria-hidden="true" size={16} />
+        <span className="sr-only">Search</span>
+        <input
+          className="h-8 w-full text-[13px] text-fg outline-none placeholder:text-fg-muted"
+          placeholder={placeholder}
+          value={query}
+          onChange={(event) => onQuery(event.target.value)}
+        />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+export function AdminNotice({ children }: { children: ReactNode }) {
+  if (!children) return null;
+  return (
+    <p
+      className="shrink-0 border-b border-line bg-surface px-4 py-2 text-xs text-fg-light"
+      role="status"
+    >
+      {children}
+    </p>
+  );
+}
+
+export function AdminRow({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="grid items-center gap-x-8 gap-y-2 border-b border-line px-5 py-4 last:border-b-0 md:grid-cols-[5fr_7fr]">
+      <span>
+        <span className="block text-[13px] text-fg">{label}</span>
+        {hint && (
+          <span className="mt-0.5 block text-xs text-fg-muted">{hint}</span>
+        )}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+export function AdminDrawer({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <button
+        aria-label="Close panel"
+        className="absolute inset-0 bg-black/50"
+        onClick={onClose}
+        tabIndex={-1}
+      />
+      <section
+        aria-label={title}
+        aria-modal="true"
+        className="relative flex h-full w-full max-w-[600px] flex-col border-l border-line-strong bg-studio shadow-2xl"
+        role="dialog"
+      >
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-line px-5">
+          <h2 className="truncate text-sm font-medium text-fg">{title}</h2>
+          <button
+            aria-label="Close"
+            autoFocus
+            className={adminIconButton}
+            onClick={onClose}
+          >
+            <LuX aria-hidden="true" size={14} />
+          </button>
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {children}
+        </div>
+      </section>
+    </div>
+  );
 }
