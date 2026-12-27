@@ -11,7 +11,7 @@ import {
 } from "@/components/AdminPrimitives";
 import {
   addCustomColumn,
-  removeCustomColumn,
+  deleteCustomColumn,
   type ColumnTable,
   type CustomColumn,
 } from "@/lib/customColumns";
@@ -30,13 +30,13 @@ export function AdminColumns({
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function save(action: () => Promise<void>, done: string) {
+  async function add() {
     setBusy(true);
     try {
-      await action();
+      await addCustomColumn(table, label);
       await onChange();
       setLabel("");
-      toast.success(done);
+      toast.success("Column added");
     } catch (cause) {
       toast.error("Column not saved", {
         description: cause instanceof Error ? cause.message : undefined,
@@ -46,13 +46,10 @@ export function AdminColumns({
     }
   }
 
-  function remove(column: CustomColumn) {
-    if (!window.confirm(`Remove the ${column.label} column from this table?`))
-      return;
-    void save(
-      () => removeCustomColumn(table, column.key),
-      `${column.label} removed`,
-    );
+  async function remove(column: CustomColumn) {
+    setBusy(true);
+    await deleteCustomColumn(table, column, onChange);
+    setBusy(false);
   }
 
   return (
@@ -61,7 +58,7 @@ export function AdminColumns({
         className="border-b border-line"
         onSubmit={(event) => {
           event.preventDefault();
-          void save(() => addCustomColumn(table, label), "Column added");
+          void add();
         }}
       >
         <AdminRow label="Name">
@@ -91,9 +88,9 @@ export function AdminColumns({
           <button
             className={adminDangerButton}
             disabled={busy}
-            onClick={() => remove(column)}
+            onClick={() => void remove(column)}
           >
-            Remove
+            Delete
           </button>
         </div>
       ))}

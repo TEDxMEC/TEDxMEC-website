@@ -18,7 +18,11 @@ import { tedxSchema } from "@/lib/supabase/browser";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
-import { columnsFor, type CustomColumn } from "@/lib/customColumns";
+import {
+  columnsFor,
+  deleteCustomColumn,
+  type CustomColumn,
+} from "@/lib/customColumns";
 import { AdminColumns } from "@/components/AdminColumns";
 import { AdminWalkIn } from "@/components/AdminWalkIn";
 import {
@@ -361,6 +365,9 @@ export default function AdminAttendees() {
         ? (row, custom) => {
             void update(row, { custom });
           }
+        : undefined,
+      isAdmin
+        ? (column) => void deleteCustomColumn("registrations", column, refresh)
         : undefined,
     ),
   ];

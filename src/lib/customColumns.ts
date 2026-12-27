@@ -1,3 +1,4 @@
+import { toast } from "@/lib/toast";
 import { tedxSchema } from "@/lib/supabase/browser";
 
 export type ColumnTable = "registrations" | "profiles";
@@ -45,7 +46,7 @@ export async function addCustomColumn(table: ColumnTable, label: string) {
   await writeColumns([...columns, { key, label: label.trim(), table }]);
 }
 
-export async function removeCustomColumn(table: ColumnTable, key: string) {
+async function removeCustomColumn(table: ColumnTable, key: string) {
   const columns = await readColumns();
   await writeColumns(
     columns.filter(
@@ -53,4 +54,22 @@ export async function removeCustomColumn(table: ColumnTable, key: string) {
         column.key !== key || (column.table ?? "registrations") !== table,
     ),
   );
+}
+
+export async function deleteCustomColumn(
+  table: ColumnTable,
+  column: CustomColumn,
+  onChange: () => Promise<void>,
+) {
+  if (!window.confirm(`Delete the ${column.label} column from this table?`))
+    return;
+  try {
+    await removeCustomColumn(table, column.key);
+    await onChange();
+    toast.success(`${column.label} deleted`);
+  } catch (cause) {
+    toast.error("Column not deleted", {
+      description: cause instanceof Error ? cause.message : undefined,
+    });
+  }
 }

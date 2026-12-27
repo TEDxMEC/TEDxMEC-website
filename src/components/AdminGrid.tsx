@@ -26,10 +26,10 @@ import {
   AgGridReact,
   type CustomCellEditorProps,
   type CustomCellRendererProps,
-  type CustomInnerHeaderProps,
 } from "ag-grid-react";
 import { LuArrowLeft, LuArrowRight } from "react-icons/lu";
 import { adminIconButton } from "@/components/AdminPrimitives";
+import { AdminGridHeader } from "@/components/AdminGridHeader";
 import { Dropdown } from "@/components/Dropdown";
 import type { CustomColumn } from "@/lib/customColumns";
 
@@ -53,6 +53,7 @@ export type GridColumn<Row> = {
   cell?: (row: Row) => ReactNode;
   options?: string[];
   save?: (row: Row, value: string) => void;
+  onDelete?: () => void;
 };
 
 type GridContext<Row> = {
@@ -131,6 +132,7 @@ export function customGridColumns<
 >(
   columns: CustomColumn[],
   save?: (row: Row, custom: Record<string, unknown>) => void,
+  onDelete?: (column: CustomColumn) => void,
 ): GridColumn<Row>[] {
   return columns.map((column) => ({
     key: `custom-${column.key}`,
@@ -141,16 +143,8 @@ export function customGridColumns<
     save:
       save &&
       ((row, value) => save(row, { ...row.custom, [column.key]: value })),
+    onDelete: onDelete && (() => onDelete(column)),
   }));
-}
-
-function Header({ displayName, type }: CustomInnerHeaderProps & { type?: string }) {
-  return (
-    <span className="flex min-w-0 gap-2">
-      <span className="truncate">{displayName}</span>
-      <span className="truncate font-normal text-fg-muted">{type}</span>
-    </span>
-  );
 }
 
 function OptionEditor({
@@ -266,7 +260,7 @@ export function AdminGrid<Row>({
         },
         cellRenderer: Cell,
         headerComponentParams: {
-          innerHeaderComponent: Header,
+          innerHeaderComponent: AdminGridHeader,
           innerHeaderComponentParams: { type: column.type },
         },
         valueGetter: ({ context, data }) =>

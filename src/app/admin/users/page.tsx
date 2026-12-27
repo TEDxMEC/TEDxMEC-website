@@ -18,7 +18,11 @@ import AdminShell from "@/components/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
-import { columnsFor, type CustomColumn } from "@/lib/customColumns";
+import {
+  columnsFor,
+  deleteCustomColumn,
+  type CustomColumn,
+} from "@/lib/customColumns";
 import { AdminAddUser } from "@/components/AdminAddUser";
 import { AdminColumns } from "@/components/AdminColumns";
 import {
@@ -250,9 +254,11 @@ export default function AdminUsers() {
       value: (row) => row.created_at,
       cell: (row) => new Date(row.created_at).toLocaleString(),
     },
-    ...customGridColumns<Profile>(customColumns, (row, custom) => {
-      void update(row, { custom });
-    }),
+    ...customGridColumns<Profile>(
+      customColumns,
+      (row, custom) => void update(row, { custom }),
+      (column) => void deleteCustomColumn("profiles", column, refresh),
+    ),
   ];
 
   return (

@@ -21,7 +21,11 @@ import AdminShell from "@/components/AdminShell";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
-import { columnsFor, type CustomColumn } from "@/lib/customColumns";
+import {
+  columnsFor,
+  deleteCustomColumn,
+  type CustomColumn,
+} from "@/lib/customColumns";
 import { AdminColumns } from "@/components/AdminColumns";
 import { AdminWalkIn } from "@/components/AdminWalkIn";
 import {
@@ -295,9 +299,11 @@ export default function AdminSheet() {
       value: (row) => row.utr,
       save: (row, utr) => void update(row, { utr }),
     },
-    ...customGridColumns<Registration>(columns, (row, custom) => {
-      void update(row, { custom });
-    }),
+    ...customGridColumns<Registration>(
+      columns,
+      (row, custom) => void update(row, { custom }),
+      (column) => void deleteCustomColumn("registrations", column, refresh),
+    ),
     {
       key: "created",
       label: "created_at",
