@@ -69,11 +69,12 @@ export default function AdminScanner() {
   }, [active]);
 
   async function checkIn(ticketCode: string) {
-    if (!ticketCode.trim())
+    const cleaned = ticketCode.replace(/[^a-z0-9]/gi, "").toUpperCase();
+    if (!cleaned)
       return void toast.error("Enter a pass code", { id: "scan" });
     setMessage("Checking pass…");
     const { data, error } = await tedxSchema().rpc("check_in", {
-      code: ticketCode.trim(),
+      code: cleaned,
     });
     const person = data?.[0];
     if (error || !person) {
@@ -151,8 +152,11 @@ export default function AdminScanner() {
             <label className="grid flex-1 gap-2 text-fg-light">
               Pass code
               <input
-                className={adminInput}
+                autoCapitalize="characters"
+                autoComplete="off"
+                className={`${adminInput} font-code uppercase tracking-widest`}
                 onChange={(event) => setCode(event.target.value)}
+                spellCheck={false}
                 value={code}
               />
             </label>
