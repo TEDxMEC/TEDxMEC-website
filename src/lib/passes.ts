@@ -93,27 +93,41 @@ export async function drawTicket(pass: Pass) {
   return canvas.toDataURL("image/png");
 }
 
-export function drawCertificate(pass: Pass) {
-  const { canvas, context } = createCanvas(1600, 1130);
+export async function drawCertificate(certificate: HTMLElement) {
+  await document.fonts.ready;
+  const background = certificate.querySelector("img");
+  const name = certificate.querySelector("span");
+  if (!name) throw new Error("The certificate has no name");
+  await background?.decode();
+  const frame = certificate.getBoundingClientRect();
+  const width = Math.max(1600, background?.naturalWidth ?? 0);
+  const scale = width / frame.width;
+  const { canvas, context } = createCanvas(
+    width,
+    Math.round(frame.height * scale),
+  );
   context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, 1600, 1130);
-  context.strokeStyle = "#eb0028";
-  context.lineWidth = 14;
-  context.strokeRect(45, 45, 1510, 1040);
-  context.textAlign = "center";
-  context.fillStyle = "#eb0028";
-  context.font = "bold 84px Arial";
-  context.fillText(pass.event_name, 800, 235, 1300);
-  context.fillStyle = "#111111";
-  context.font = "46px Arial";
-  context.fillText("Certificate of Participation", 800, 350);
-  context.font = "32px Arial";
-  context.fillText("This certifies that", 800, 490);
-  context.font = "bold 76px Arial";
-  context.fillText(pass.name, 800, 610, 1300);
-  context.font = "32px Arial";
-  context.fillText(`attended ${pass.event_name}`, 800, 710, 1300);
-  context.fillText(eventDetails(pass), 800, 780, 1300);
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  if (background)
+    context.drawImage(background, 0, 0, canvas.width, canvas.height);
+
+  const place = name.getBoundingClientRect();
+  const style = getComputedStyle(name);
+  const size = parseFloat(style.fontSize) * scale;
+  context.font = `${style.fontStyle} ${style.fontWeight} ${size}px ${style.fontFamily}`;
+  if (style.letterSpacing !== "normal")
+    context.letterSpacing = `${parseFloat(style.letterSpacing) * scale}px`;
+  context.fillStyle = style.color;
+  const text = name.innerText;
+  const { fontBoundingBoxAscent, fontBoundingBoxDescent } =
+    context.measureText(text);
+  const middle = (place.top + place.height / 2 - frame.top) * scale;
+  context.fillText(
+    text,
+    (place.left - frame.left) * scale,
+    middle + (fontBoundingBoxAscent - fontBoundingBoxDescent) / 2,
+    place.width * scale + 1,
+  );
   return canvas.toDataURL("image/png");
 }
 
