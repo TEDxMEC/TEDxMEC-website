@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
@@ -8,7 +9,7 @@ import { toast } from "@/lib/toast";
 import { CertificatesDialog } from "@/components/account/CertificatesDialog";
 import { TicketsDialog } from "@/components/account/TicketsDialog";
 import { loadPasses, onTicketEvents, type Pass } from "@/lib/passes";
-import { supabaseBrowser } from "@/lib/supabase/browser";
+import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 import { useDismiss } from "@/lib/useDismiss";
 
 function Account({ user }: { user: User }) {
@@ -16,6 +17,7 @@ function Account({ user }: { user: User }) {
   const [open, setOpen] = useState<"menu" | "tickets" | "certificates" | null>(
     null,
   );
+  const [canOpenAdmin, setCanOpenAdmin] = useState(false);
   const [brokenPhoto, setBrokenPhoto] = useState(false);
   const [message, setMessage] = useState("");
   const button = useRef<HTMLButtonElement>(null);
@@ -43,6 +45,21 @@ function Account({ user }: { user: User }) {
       () => void refresh().then(() => setOpen("tickets")),
     );
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    void tedxSchema()
+      .from("profiles")
+      .select("role")
+      .eq("user_id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active) setCanOpenAdmin(["admin", "volunteer"].includes(data?.role));
+      });
+    return () => {
+      active = false;
+    };
+  }, [user.id, open]);
 
   async function signOut() {
     const { error } = await supabaseBrowser().auth.signOut();
@@ -93,6 +110,11 @@ function Account({ user }: { user: User }) {
             <br />
             <small>{user.email}</small>
           </p>
+          {canOpenAdmin && (
+            <Link href="/admin/" onClick={() => setOpen(null)}>
+              Admin panel
+            </Link>
+          )}
           <button onClick={() => setOpen("tickets")} type="button">
             {tickets.length > 1 ? "My tickets" : "My ticket"}
           </button>

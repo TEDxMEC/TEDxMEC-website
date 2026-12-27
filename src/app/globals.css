@@ -243,9 +243,9 @@ body:has(.account) :is(.portal-page, .home) { padding-bottom: 84px; }
 .account-menu { position: absolute; bottom: 60px; left: 0; width: min(260px, calc(100vw - 40px)); padding: 6px; border: 1px solid #343030; border-radius: 8px; color: #f7f4f2; background: #161414; box-shadow: 0 18px 50px #000a; }
 .account-menu p { overflow: hidden; margin: 0 0 6px; padding: 10px 12px; border-bottom: 1px solid #292727; text-overflow: ellipsis; }
 .account-menu small { color: #989292; }
-.account-menu button { display: block; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 5px; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
-.account-menu button:hover { background: #2a2222; }
-.account-menu button:active { background: #0b0909; }
+.account-menu :is(button, a) { display: flex; align-items: center; box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 5px; color: inherit; background: transparent; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.account-menu :is(button, a):hover { background: #2a2222; }
+.account-menu :is(button, a):active { background: #0b0909; }
 
 .dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: #000b; }
 .dialog { display: flex; flex-direction: column; width: min(560px, 100%); max-height: calc(100dvh - 32px); border: 1px solid #343030; border-radius: 10px; color: #f7f4f2; background: #111010; font-family: Arial, Helvetica, sans-serif; }
