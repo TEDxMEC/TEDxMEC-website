@@ -4,6 +4,7 @@ import Image, { type StaticImageData } from "next/image";
 import { useRef } from "react";
 import { toast } from "@/lib/toast";
 import { Dialog } from "@/components/Dialog";
+import { primaryButton } from "@/components/styles";
 import { downloadImage, drawCertificate, type Pass } from "@/lib/passes";
 
 const [background] = Object.values(
@@ -56,7 +57,10 @@ export function CertificatesDialog({
       title={passes.length > 1 ? "My certificates" : "My certificate"}
     >
       {passes.map((pass) => (
-        <article className="dialog-item" key={pass.id}>
+        <article
+          className="grid justify-items-center gap-2.5 text-center wrap-anywhere not-first:mt-6 not-first:border-t not-first:border-edge not-first:pt-6"
+          key={pass.id}
+        >
           <div
             className="@container relative w-full bg-white"
             ref={(element) => {
@@ -82,7 +86,7 @@ export function CertificatesDialog({
             </div>
           </div>
           <button
-            className="portal-button"
+            className={primaryButton}
             onClick={() => void download(pass)}
             type="button"
           >

@@ -7,6 +7,7 @@ import type { User } from "@supabase/supabase-js";
 import { toast } from "@/lib/toast";
 import { Dropdown } from "@/components/Dropdown";
 import { GoogleSignIn, PortalShell } from "@/components/PortalShell";
+import { primaryButton } from "@/components/styles";
 import { announceTicket, loadPasses, showTickets } from "@/lib/passes";
 import {
   compressUpload,
@@ -27,6 +28,13 @@ type Hold = { registration_id: string; phase: string; expires_at: string };
 
 const chosenTicket = "tedx-chosen-ticket";
 const imageTypes = "image/jpeg,image/png,image/webp";
+
+const card = "border border-edge-strong bg-card p-[26px] max-[520px]:p-5";
+const labelText = "grid gap-2 text-[14px] text-[#e4dfdf]";
+const inputLook =
+  "min-h-11 w-full rounded-[3px] border border-[#4a4545] bg-[#0b0b0b] px-3 py-2.5";
+const input = `${inputLook} text-white read-only:text-ash`;
+const fileInput = `${inputLook} text-ash`;
 
 async function checksum(file: File) {
   const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
@@ -282,13 +290,17 @@ export default function RegistrationFlow() {
 
   function typeTiles() {
     return (
-      <fieldset className="type-tiles">
-        <legend>I am</legend>
+      <fieldset className="my-7 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3.5">
+        <legend className="mb-3 text-[#e4dfdf]">I am</legend>
         {tickets.map((item) => {
           const itemPrice = priceOf(item);
           return (
-            <label className="type-tile" key={item.id}>
+            <label
+              className="grid cursor-pointer gap-2 rounded-lg border border-edge-strong bg-card px-3.5 py-[22px] text-center text-cream transition-[background-color,border-color] duration-150 hover:bg-[#221c1d] active:bg-[#0b0909] has-checked:border-tedx has-checked:bg-[#2a0d14] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-rose has-disabled:cursor-not-allowed not-has-checked:has-disabled:opacity-45"
+              key={item.id}
+            >
               <input
+                className="pointer-events-none absolute opacity-0"
                 checked={item.id === ticket?.id}
                 disabled={Boolean(hold)}
                 name="ticket-type"
@@ -296,8 +308,8 @@ export default function RegistrationFlow() {
                 type="radio"
                 value={item.id}
               />
-              <strong>{item.label}</strong>
-              <span>
+              <strong className="text-[20px]">{item.label}</strong>
+              <span className="font-bold text-rose">
                 {itemPrice === undefined
                   ? "Price coming soon"
                   : `₹${Number(itemPrice)}`}
@@ -312,22 +324,29 @@ export default function RegistrationFlow() {
   function personFields() {
     return (
       <>
-        <label className="portal-label">
+        <label className={labelText}>
           Name
           <input
+            className={input}
             maxLength={160}
             onChange={(event) => setName(event.target.value)}
             required
             value={name}
           />
         </label>
-        <label className="portal-label">
+        <label className={labelText}>
           Email
-          <input readOnly type="email" value={user?.email ?? ""} />
+          <input
+            className={input}
+            readOnly
+            type="email"
+            value={user?.email ?? ""}
+          />
         </label>
-        <label className="portal-label">
+        <label className={labelText}>
           Contact number
           <input
+            className={input}
             onChange={(event) => setPhone(event.target.value)}
             pattern="[+0-9][0-9 \(\)\-]{6,24}"
             required
@@ -345,10 +364,11 @@ export default function RegistrationFlow() {
             ) => setDetails({ ...details, [field.key]: event.target.value }),
           };
           return (
-            <label className="portal-label" key={field.key}>
+            <label className={labelText} key={field.key}>
               {field.label}
               {field.type === "select" ? (
                 <Dropdown
+                  className={`${inputLook} text-white`}
                   label={field.label}
                   onChange={(option) =>
                     setDetails({ ...details, [field.key]: option })
@@ -366,6 +386,7 @@ export default function RegistrationFlow() {
               ) : field.type === "year" ? (
                 <input
                   {...shared}
+                  className={input}
                   max={field.max}
                   min={field.min}
                   type="number"
@@ -373,6 +394,7 @@ export default function RegistrationFlow() {
               ) : (
                 <input
                   {...shared}
+                  className={input}
                   maxLength={field.max}
                   minLength={field.min}
                 />
@@ -381,10 +403,11 @@ export default function RegistrationFlow() {
           );
         })}
         {ticket.needs_id_card && (
-          <label className="portal-label">
+          <label className={labelText}>
             ID card photo
             <input
               accept={imageTypes}
+              className={fileInput}
               key={ticket.id}
               onChange={(event) => setIdCard(event.target.files?.[0] ?? null)}
               required={!idCard}
@@ -392,9 +415,10 @@ export default function RegistrationFlow() {
             />
           </label>
         )}
-        <label className="portal-label">
+        <label className={labelText}>
           Food preference
           <Dropdown
+            className={`${inputLook} text-white`}
             label="Food preference"
             onChange={setFood}
             options={[
@@ -405,9 +429,10 @@ export default function RegistrationFlow() {
             value={food}
           />
         </label>
-        <label className="portal-check">
+        <label className="flex items-center gap-2.5">
           <input
             checked={fasting}
+            className="my-[3px] mr-[3px] ml-1"
             onChange={(event) => setFasting(event.target.checked)}
             type="checkbox"
           />
@@ -422,19 +447,24 @@ export default function RegistrationFlow() {
     const seconds = String(timeLeft % 60).padStart(2, "0");
     return (
       <>
-        <h2 ref={scrollToPayment}>Payment</h2>
-        <p className="portal-status" role="timer">
+        <h2 className="mt-2 mb-5 text-[30px] font-bold" ref={scrollToPayment}>
+          Payment
+        </h2>
+        <p
+          className="mt-[34px] mb-[22px] flex items-center justify-between gap-4 border border-[#333] px-[18px] py-[15px] text-[#d4cece] max-[520px]:flex-col max-[520px]:items-start"
+          role="timer"
+        >
           {timeLeft > 0
             ? `Your seat is held for ${minutes}:${seconds}`
             : "Your hold has ended. If you have already paid, you can still register."}
         </p>
-        <p>
+        <p className="my-4">
           Amount: <strong>₹{Number(price)}</strong>
         </p>
         {qrUrl && (
           <Image
             alt="TEDxMEC payment QR code"
-            className="payment-qr"
+            className="mx-auto my-[18px] h-auto w-[min(240px,100%)] bg-white"
             height={240}
             src={qrUrl}
             unoptimized
@@ -442,10 +472,10 @@ export default function RegistrationFlow() {
           />
         )}
         {config?.upi_id && (
-          <p>
+          <p className="my-4">
             UPI ID: <strong>{config.upi_id}</strong>
             <button
-              className="portal-inline"
+              className="ml-2 rounded-[3px] px-2.5 py-1 text-rose hover:bg-[#3a1820] active:bg-[#1d0a0f]"
               onClick={() =>
                 void navigator.clipboard.writeText(config.upi_id ?? "").then(
                   () => toast.success("UPI ID copied"),
@@ -459,22 +489,24 @@ export default function RegistrationFlow() {
           </p>
         )}
         {android && upiUrl && (
-          <a className="portal-button" href={upiUrl}>
+          <a className={primaryButton} href={upiUrl}>
             Pay with a UPI app
           </a>
         )}
-        <label className="portal-label">
+        <label className={labelText}>
           Payment screenshot
           <input
             accept={imageTypes}
+            className={fileInput}
             onChange={(event) => setReceipt(event.target.files?.[0] ?? null)}
             required
             type="file"
           />
         </label>
-        <label className="portal-label">
+        <label className={labelText}>
           UTR (optional)
           <input
+            className={input}
             onChange={(event) => setUtr(event.target.value)}
             value={utr}
           />
@@ -485,14 +517,22 @@ export default function RegistrationFlow() {
 
   function body() {
     if (loading || ticketsLoading || (user && restoredFor !== user.id))
-      return <p role="status">Loading…</p>;
+      return (
+        <p className="my-4" role="status">
+          Loading…
+        </p>
+      );
     if (ticketsFailed)
-      return <p role="alert">Tickets could not be loaded.</p>;
+      return (
+        <p className="my-4" role="alert">
+          Tickets could not be loaded.
+        </p>
+      );
     if (user && status === "registered") {
       return (
-        <div className="portal-card">
-          <h2>You’re registered</h2>
-          <button className="portal-button" onClick={showTickets} type="button">
+        <div className={card}>
+          <h2 className="mt-2 mb-5 text-[30px] font-bold">You’re registered</h2>
+          <button className={primaryButton} onClick={showTickets} type="button">
             View my ticket
           </button>
         </div>
@@ -500,8 +540,8 @@ export default function RegistrationFlow() {
     }
     if (user && status) {
       return (
-        <div className="portal-card">
-          <p>
+        <div className={card}>
+          <p className="my-4">
             {status === "refund_due"
               ? "The seats filled up before your payment arrived. The team will contact you about a refund."
               : "This account can’t register. Please contact the team."}
@@ -513,22 +553,26 @@ export default function RegistrationFlow() {
       return (
         <>
           {typeTiles()}
-          <div className="portal-card">
-            <p>Sign in with Google to register.</p>
+          <div className={card}>
+            <p className="my-4">Sign in with Google to register.</p>
             <GoogleSignIn />
           </div>
         </>
       );
     }
-    if (!ticket) return <p>No tickets are available right now.</p>;
+    if (!ticket) return (
+        <p className="my-4">No tickets are available right now.</p>
+      );
     return (
-      <form className="portal-form" onSubmit={onSubmit}>
+      <form className="mt-[26px] grid gap-[17px]" onSubmit={onSubmit}>
         {typeTiles()}
         {personFields()}
         {hold && payment()}
-        {!hold && price === undefined && <p>Registration isn’t open yet.</p>}
+        {!hold && price === undefined && (
+          <p className="my-4">Registration isn’t open yet.</p>
+        )}
         <button
-          className="portal-button"
+          className={primaryButton}
           disabled={busy || (!hold && price === undefined)}
         >
           {busy ? "Please wait…" : hold ? "Register" : "Continue to payment"}
@@ -538,16 +582,13 @@ export default function RegistrationFlow() {
   }
 
   return (
-    <PortalShell>
-      <section className="portal-content">
-        <h1>Register</h1>
-        {body()}
-        {message && (
-          <p className="portal-error" role="alert">
-            {message}
-          </p>
-        )}
-      </section>
+    <PortalShell title="Register">
+      {body()}
+      {message && (
+        <p className="my-4 text-[#ff7d8d]" role="alert">
+          {message}
+        </p>
+      )}
     </PortalShell>
   );
 }

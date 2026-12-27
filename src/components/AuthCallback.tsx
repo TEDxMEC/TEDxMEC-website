@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast, toastAfterLoad } from "@/lib/toast";
 import { PortalShell } from "@/components/PortalShell";
+import { primaryButton } from "@/components/styles";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 
 export default function AuthCallback() {
@@ -57,16 +58,15 @@ export default function AuthCallback() {
   }, []);
 
   return (
-    <PortalShell>
-      <section className="portal-content">
-        <h1>Sign-in</h1>
-        <p role="status">{message}</p>
-        {failed && (
-          <a className="portal-button" href="/register/">
-            Back to registration
-          </a>
-        )}
-      </section>
+    <PortalShell title="Sign-in">
+      <p className="my-4" role="status">
+        {message}
+      </p>
+      {failed && (
+        <a className={primaryButton} href="/register/">
+          Back to registration
+        </a>
+      )}
     </PortalShell>
   );
 }

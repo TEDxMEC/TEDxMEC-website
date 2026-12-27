@@ -339,7 +339,7 @@ export function AdminGrid<Row>({
             suppressKeyboardEvent: ({ event }) =>
               event.key !== "Tab" &&
               event.target instanceof Element &&
-              event.target.closest(".dropdown, .cell-check") !== null,
+              event.target.closest('[role="combobox"], .cell-check') !== null,
           }}
           getRowId={({ data }) => rowId(data)}
           maintainColumnOrder

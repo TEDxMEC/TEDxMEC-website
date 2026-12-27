@@ -175,7 +175,7 @@ export function Dropdown<Value extends string | number>({
   }, [open, active]);
 
   return (
-    <div className="dropdown">
+    <div className="group/dropdown relative w-full min-w-0">
       <div
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         aria-controls={open ? listId : undefined}
@@ -184,7 +184,7 @@ export function Dropdown<Value extends string | number>({
         aria-haspopup="listbox"
         aria-label={label}
         aria-required={required}
-        className={`dropdown-trigger ${className}`}
+        className={`flex cursor-pointer select-none items-center justify-between gap-2 transition-[background-color,border-color] duration-150 hover:bg-hover active:bg-pressed aria-expanded:bg-overlay aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:opacity-50 group-has-[input:focus]/dropdown:outline-2 group-has-[input:focus]/dropdown:outline-maroon-line ${className}`}
         onClick={(event) => {
           event.preventDefault();
           if (open) close();
@@ -195,15 +195,21 @@ export function Dropdown<Value extends string | number>({
         role="combobox"
         tabIndex={disabled ? -1 : 0}
       >
-        <span className={selected < 0 ? "dropdown-placeholder" : undefined}>
+        <span
+          className={`min-w-0 truncate ${selected < 0 ? "text-fg-muted" : ""}`}
+        >
           {options[selected]?.label ?? (value || placeholder)}
         </span>
-        <LuChevronsUpDown aria-hidden="true" size={14} />
+        <LuChevronsUpDown
+          aria-hidden="true"
+          className="shrink-0 text-fg-muted"
+          size={14}
+        />
       </div>
       {required && (
         <input
           aria-label={label}
-          className="dropdown-required"
+          className="pointer-events-none absolute bottom-0 left-0 h-px w-full opacity-0"
           disabled={disabled}
           onChange={() => undefined}
           onKeyDown={(event) => {
@@ -220,7 +226,7 @@ export function Dropdown<Value extends string | number>({
         createPortal(
           <ul
             aria-label={label}
-            className="dropdown-list"
+            className="fixed z-70 overflow-y-auto overscroll-contain rounded-lg border border-line-strong bg-raised p-1 text-[13px] leading-[18px] text-fg-light shadow-[0_12px_32px_rgb(0_0_0/0.5)] [scrollbar-color:rgb(255_255_255/0.16)_transparent] [scrollbar-width:thin]"
             id={listId}
             onMouseDown={(event) => event.preventDefault()}
             ref={list}
@@ -231,7 +237,7 @@ export function Dropdown<Value extends string | number>({
               <li
                 aria-disabled={option.disabled}
                 aria-selected={index === selected}
-                className={`dropdown-option ${index === active ? "is-active" : ""}`}
+                className={`flex min-h-[34px] cursor-pointer items-center justify-between gap-2 rounded-[5px] px-2 py-1.5 active:bg-pressed aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:opacity-40 aria-selected:text-fg pointer-coarse:min-h-11 ${index === active ? "bg-hover text-fg" : ""}`}
                 id={`${listId}-${index}`}
                 key={option.value}
                 onClick={(event) => {
@@ -243,9 +249,15 @@ export function Dropdown<Value extends string | number>({
                 }}
                 role="option"
               >
-                <span>{option.label}</span>
+                <span className="min-w-0 overflow-hidden text-ellipsis">
+                  {option.label}
+                </span>
                 {index === selected && (
-                  <LuCheck aria-hidden="true" size={14} />
+                  <LuCheck
+                    aria-hidden="true"
+                    className="shrink-0 text-maroon-text"
+                    size={14}
+                  />
                 )}
               </li>
             ))}

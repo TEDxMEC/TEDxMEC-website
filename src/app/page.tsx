@@ -8,11 +8,12 @@ import Performances from "@/components/home/Performances";
 import PreviousSpeakers from "@/components/home/PreviousSpeakers";
 import Speakers from "@/components/home/Speakers";
 import Team from "@/components/home/Team";
+import { spaceForAvatar } from "@/components/styles";
 
 export default function Home() {
   // return <ComingSoonScene />;
   return (
-    <main className="home">
+    <main className={`min-h-screen bg-page text-cream ${spaceForAvatar}`}>
       <Landing />
       <About />
       <Speakers />

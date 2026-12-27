@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { toast } from "@/lib/toast";
 import { Dialog } from "@/components/Dialog";
+import { primaryButton } from "@/components/styles";
 import {
   downloadImage,
   drawTicket,
@@ -55,22 +56,25 @@ export function TicketsDialog({
       title={passes.length > 1 ? "My tickets" : "My ticket"}
     >
       {passes.map((pass) => (
-        <article className="dialog-item" key={pass.id}>
+        <article
+          className="grid justify-items-center gap-2.5 text-center wrap-anywhere not-first:mt-6 not-first:border-t not-first:border-edge not-first:pt-6"
+          key={pass.id}
+        >
           {qrs[pass.id] && (
             <Image
               alt={`Ticket QR code for ${pass.name}`}
-              className="ticket-qr"
+              className="h-auto w-[min(260px,100%)] rounded-md bg-white"
               height={520}
               src={qrs[pass.id]}
               unoptimized
               width={520}
             />
           )}
-          <h3>{pass.name}</h3>
+          <h3 className="text-[1.17em] font-bold">{pass.name}</h3>
           <p>{pass.ticket_label}</p>
-          <p className="portal-note">{pass.ticket_code}</p>
+          <p className="text-[#c9c2c2]">{pass.ticket_code}</p>
           <button
-            className="portal-button"
+            className={primaryButton}
             onClick={() => void download(pass)}
             type="button"
           >
@@ -78,8 +82,14 @@ export function TicketsDialog({
           </button>
         </article>
       ))}
-      {message && <p role="alert">{message}</p>}
-      {passes.length === 0 && <p>You don’t have a ticket yet.</p>}
+      {message && (
+        <p className="my-4" role="alert">
+          {message}
+        </p>
+      )}
+      {passes.length === 0 && (
+        <p className="my-4">You don’t have a ticket yet.</p>
+      )}
     </Dialog>
   );
 }

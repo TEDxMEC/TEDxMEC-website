@@ -75,7 +75,7 @@ export function AdminDatePicker({
       const target = event.target as Node;
       if (panel.current?.contains(target) || trigger.current?.contains(target))
         return;
-      if (target instanceof Element && target.closest(".dropdown-list")) return;
+      if (target instanceof Element && target.closest('[role="listbox"]')) return;
       setOpen(null);
     }
     const onResize = () => setOpen(null);
