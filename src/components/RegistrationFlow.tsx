@@ -40,6 +40,11 @@ function errorText(cause: unknown, fallback: string) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : fallback;
 }
 
+function savedTicket() {
+  if (typeof window === "undefined") return "";
+  return sessionStorage.getItem(chosenTicket) ?? "";
+}
+
 function scrollToPayment(heading: HTMLElement | null) {
   heading?.scrollIntoView({ behavior: "smooth" });
 }
@@ -52,8 +57,7 @@ export default function RegistrationFlow() {
   const [status, setStatus] = useState("");
   const [restoredFor, setRestoredFor] = useState("");
   const [ticketId, setTicketId] = useState(
-    () =>
-      searchParams.get("ticket") ?? sessionStorage.getItem(chosenTicket) ?? "",
+    () => searchParams.get("ticket") ?? savedTicket(),
   );
   const [hold, setHold] = useState<Hold | null>(null);
   const {
