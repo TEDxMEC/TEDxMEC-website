@@ -31,6 +31,7 @@ import Loader from "@/components/Loader";
 import type { SearchTarget } from "@/lib/adminSearch";
 import { forgetAll } from "@/lib/remember";
 import { useDismiss } from "@/lib/useDismiss";
+import { watchTedxTable } from "@/lib/realtime";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 
 type Role = "participant" | "volunteer" | "admin";
@@ -229,7 +230,9 @@ export default function AdminShell({
         });
     }
     void check();
-    void loadSaleState().catch(() => undefined);
+    const refreshSaleState = () => loadSaleState().catch(() => undefined);
+    void refreshSaleState();
+    const stopWatching = watchTedxTable("sale_signal", refreshSaleState);
     const { data: listener } = client.auth.onAuthStateChange((event) => {
       if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
       window.setTimeout(() => void check(), 0);
@@ -237,6 +240,7 @@ export default function AdminShell({
     return () => {
       alive = false;
       listener.subscription.unsubscribe();
+      stopWatching();
     };
   }, []);
 

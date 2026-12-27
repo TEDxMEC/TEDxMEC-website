@@ -1,8 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { SalePhase, TicketType } from "@/lib/registration";
+import { watchTedxTable } from "@/lib/realtime";
 import { tedxSchema } from "@/lib/supabase/browser";
-
-const refreshEvery = 60000;
 
 export function useTickets(paused = false) {
   const [tickets, setTickets] = useState<TicketType[]>([]);
@@ -35,16 +34,8 @@ export function useTickets(paused = false) {
     async function load() {
       await refresh();
     }
-    const refreshIfVisible = () => {
-      if (document.visibilityState === "visible") void load();
-    };
     void load();
-    const timer = window.setInterval(refreshIfVisible, refreshEvery);
-    document.addEventListener("visibilitychange", refreshIfVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refreshIfVisible);
-    };
+    return watchTedxTable("sale_signal", load);
   }, []);
 
   return { tickets, phases, loading, failed: failed && tickets.length === 0 };
