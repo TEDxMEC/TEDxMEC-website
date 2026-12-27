@@ -333,23 +333,23 @@ export default function AdminShell({
       <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line px-3 md:pl-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
-            aria-label="TEDxMEC dashboard"
-            className="font-title text-[15px] font-extrabold tracking-tight"
-            href="/admin/"
+            aria-label="TEDxMEC home"
+            className="rounded font-title text-[15px] font-extrabold tracking-tight outline-none transition-opacity hover:opacity-80 active:opacity-60 focus-visible:ring-2 focus-visible:ring-maroon-line"
+            href="/"
           >
             <span className="text-tedx">TEDx</span>MEC
           </Link>
           <span aria-hidden="true" className="text-lg font-light text-white/15">
             /
           </span>
-          <span className="hidden max-w-56 truncate font-medium sm:inline">
-            {eventName}
-          </span>
-          {role && (
-            <span className="hidden sm:inline-flex">
-              <AdminBadge>{role}</AdminBadge>
-            </span>
-          )}
+          <Link
+            aria-label={`${eventName} dashboard`}
+            className="-mx-1.5 hidden items-center gap-2.5 rounded-md px-1.5 py-1 font-medium outline-none transition-colors hover:bg-hover active:bg-pressed focus-visible:ring-2 focus-visible:ring-maroon-line sm:flex"
+            href="/admin/"
+          >
+            <span className="max-w-56 truncate">{eventName}</span>
+            {role && <AdminBadge>{role}</AdminBadge>}
+          </Link>
           <span
             aria-hidden="true"
             className="hidden text-lg font-light text-white/15 sm:inline"
