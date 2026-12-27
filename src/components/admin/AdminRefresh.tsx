@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { LuRefreshCw } from "react-icons/lu";
-import { adminIconButton } from "@/components/AdminPrimitives";
+import { adminIconButton } from "@/components/admin/AdminPrimitives";
 
 const oneTurn = 700;
 

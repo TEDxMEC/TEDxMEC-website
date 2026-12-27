@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { toast } from "@/lib/toast";
-import { Dialog } from "@/components/account/Dialog";
+import { Dialog } from "@/components/Dialog";
 import {
   downloadImage,
   drawTicket,
@@ -11,16 +11,26 @@ import {
   type Pass,
 } from "@/lib/passes";
 
-function Ticket({ pass }: { pass: Pass }) {
-  const [qr, setQr] = useState("");
+export function TicketsDialog({
+  passes,
+  onClose,
+}: {
+  passes: Pass[];
+  onClose: () => void;
+}) {
+  const [qrs, setQrs] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
-  const code = pass.ticket_code ?? "";
 
   useEffect(() => {
     let active = true;
-    ticketQr(code)
-      .then((url) => {
-        if (active) setQr(url);
+    Promise.all(
+      passes.map(async (pass) => [
+        pass.id,
+        await ticketQr(pass.ticket_code ?? ""),
+      ]),
+    )
+      .then((images) => {
+        if (active) setQrs(Object.fromEntries(images));
       })
       .catch(() => {
         if (active) setMessage("The QR code could not be created.");
@@ -28,9 +38,9 @@ function Ticket({ pass }: { pass: Pass }) {
     return () => {
       active = false;
     };
-  }, [code]);
+  }, [passes]);
 
-  async function download() {
+  async function download(pass: Pass) {
     try {
       downloadImage(await drawTicket(pass), `${pass.name} - ticket`);
       toast.success("Ticket downloaded");
@@ -40,47 +50,35 @@ function Ticket({ pass }: { pass: Pass }) {
   }
 
   return (
-    <article className="dialog-item">
-      {qr && (
-        <Image
-          alt={`Ticket QR code for ${pass.name}`}
-          className="ticket-qr"
-          height={520}
-          src={qr}
-          unoptimized
-          width={520}
-        />
-      )}
-      <h3>{pass.name}</h3>
-      <p>{pass.ticket_label}</p>
-      <p className="portal-note">{code}</p>
-      <button
-        className="portal-button"
-        onClick={() => void download()}
-        type="button"
-      >
-        Download ticket
-      </button>
-      {message && <p role="alert">{message}</p>}
-    </article>
-  );
-}
-
-export function TicketsDialog({
-  passes,
-  onClose,
-}: {
-  passes: Pass[];
-  onClose: () => void;
-}) {
-  return (
     <Dialog
       onClose={onClose}
       title={passes.length > 1 ? "My tickets" : "My ticket"}
     >
       {passes.map((pass) => (
-        <Ticket key={pass.id} pass={pass} />
+        <article className="dialog-item" key={pass.id}>
+          {qrs[pass.id] && (
+            <Image
+              alt={`Ticket QR code for ${pass.name}`}
+              className="ticket-qr"
+              height={520}
+              src={qrs[pass.id]}
+              unoptimized
+              width={520}
+            />
+          )}
+          <h3>{pass.name}</h3>
+          <p>{pass.ticket_label}</p>
+          <p className="portal-note">{pass.ticket_code}</p>
+          <button
+            className="portal-button"
+            onClick={() => void download(pass)}
+            type="button"
+          >
+            Download ticket
+          </button>
+        </article>
       ))}
+      {message && <p role="alert">{message}</p>}
       {passes.length === 0 && <p>You don’t have a ticket yet.</p>}
     </Dialog>
   );

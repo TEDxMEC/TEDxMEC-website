@@ -28,8 +28,8 @@ import {
   type CustomCellRendererProps,
 } from "ag-grid-react";
 import { LuArrowLeft, LuArrowRight } from "react-icons/lu";
-import { adminIconButton } from "@/components/AdminPrimitives";
-import { AdminGridHeader } from "@/components/AdminGridHeader";
+import { adminIconButton } from "@/components/admin/AdminPrimitives";
+import { AdminGridHeader } from "@/components/admin/AdminGridHeader";
 import { Dropdown } from "@/components/Dropdown";
 import type { CustomColumn } from "@/lib/customColumns";
 

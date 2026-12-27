@@ -2,19 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { LuDownload, LuScrollText, LuTable2 } from "react-icons/lu";
-import { AdminRefresh } from "@/components/AdminRefresh";
-import AdminShell from "@/components/AdminShell";
+import { AdminRefresh } from "@/components/admin/AdminRefresh";
+import AdminShell from "@/components/admin/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
-import { AdminGrid, exportCsv, type GridColumn } from "@/components/AdminGrid";
+import { AdminGrid, exportCsv, type GridColumn } from "@/components/admin/AdminGrid";
 import {
   AdminBadge,
   AdminDrawer,
   AdminNotice,
   AdminToolbar,
   adminSecondaryButton,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 
 type AuditRow = {
   id: number;

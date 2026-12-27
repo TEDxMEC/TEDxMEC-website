@@ -8,7 +8,7 @@ import {
   AdminRow,
   adminButton,
   adminInput,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 import { tedxSchema } from "@/lib/supabase/browser";
 
 export function AdminAddUser({

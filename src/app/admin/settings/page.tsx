@@ -7,8 +7,8 @@ import {
   LuTicket,
 } from "react-icons/lu";
 import { toast } from "@/lib/toast";
-import AdminShell from "@/components/AdminShell";
-import { AdminDatePicker } from "@/components/AdminDatePicker";
+import AdminShell from "@/components/admin/AdminShell";
+import { AdminDatePicker } from "@/components/admin/AdminDatePicker";
 import {
   compressUpload,
   type SalePhase,
@@ -26,7 +26,7 @@ import {
   adminInput,
   adminSecondaryButton,
   adminTextarea,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 
 type Settings = {
   event_name: string;

@@ -11,13 +11,13 @@ import {
   LuTriangleAlert,
 } from "react-icons/lu";
 import type { IconType } from "react-icons";
-import { AdminRefresh } from "@/components/AdminRefresh";
-import AdminShell from "@/components/AdminShell";
+import { AdminRefresh } from "@/components/admin/AdminRefresh";
+import AdminShell from "@/components/admin/AdminShell";
 import {
   AdminNotice,
   adminCard,
   adminMono,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";

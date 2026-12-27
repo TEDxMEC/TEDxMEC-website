@@ -3,7 +3,7 @@
 import { BrowserQRCodeReader } from "@zxing/browser";
 import { useEffect, useRef, useState } from "react";
 import { LuCamera, LuCameraOff, LuScanLine } from "react-icons/lu";
-import AdminShell from "@/components/AdminShell";
+import AdminShell from "@/components/admin/AdminShell";
 import { toast } from "@/lib/toast";
 import { tedxSchema } from "@/lib/supabase/browser";
 import {
@@ -11,7 +11,7 @@ import {
   adminCard,
   adminInput,
   adminSecondaryButton,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 
 const rescanAfter = 3000;
 

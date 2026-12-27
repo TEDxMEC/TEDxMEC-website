@@ -9,7 +9,7 @@ import {
   AdminRow,
   adminButton,
   adminInput,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 import {
   compressUpload,
   openPhase,

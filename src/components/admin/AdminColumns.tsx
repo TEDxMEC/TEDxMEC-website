@@ -8,7 +8,7 @@ import {
   adminButton,
   adminDangerButton,
   adminInput,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 import {
   addCustomColumn,
   deleteCustomColumn,

@@ -8,7 +8,7 @@ import {
   adminIconButton,
   adminInput,
   adminSecondaryButton,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 import { Dropdown } from "@/components/Dropdown";
 import { useDismiss } from "@/lib/useDismiss";
 

@@ -12,8 +12,8 @@ import {
   LuUsers,
 } from "react-icons/lu";
 import { toast } from "@/lib/toast";
-import { AdminRefresh } from "@/components/AdminRefresh";
-import AdminShell from "@/components/AdminShell";
+import { AdminRefresh } from "@/components/admin/AdminRefresh";
+import AdminShell from "@/components/admin/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
@@ -23,21 +23,21 @@ import {
   deleteCustomColumn,
   type CustomColumn,
 } from "@/lib/customColumns";
-import { AdminColumns } from "@/components/AdminColumns";
-import { AdminWalkIn } from "@/components/AdminWalkIn";
+import { AdminColumns } from "@/components/admin/AdminColumns";
+import { AdminWalkIn } from "@/components/admin/AdminWalkIn";
 import {
   AdminGrid,
   customGridColumns,
   exportCsv,
   type GridColumn,
-} from "@/components/AdminGrid";
+} from "@/components/admin/AdminGrid";
 import {
   AdminBadge,
   AdminNotice,
   AdminToolbar,
   adminButton,
   adminSecondaryButton,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 
 type Role = "participant" | "volunteer" | "admin";
 

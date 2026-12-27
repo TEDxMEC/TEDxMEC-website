@@ -16,8 +16,8 @@ import {
 import type { IconType } from "react-icons";
 import { toast } from "@/lib/toast";
 import { Dropdown } from "@/components/Dropdown";
-import { AdminRefresh } from "@/components/AdminRefresh";
-import AdminShell from "@/components/AdminShell";
+import { AdminRefresh } from "@/components/admin/AdminRefresh";
+import AdminShell from "@/components/admin/AdminShell";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
@@ -26,14 +26,14 @@ import {
   deleteCustomColumn,
   type CustomColumn,
 } from "@/lib/customColumns";
-import { AdminColumns } from "@/components/AdminColumns";
-import { AdminWalkIn } from "@/components/AdminWalkIn";
+import { AdminColumns } from "@/components/admin/AdminColumns";
+import { AdminWalkIn } from "@/components/admin/AdminWalkIn";
 import {
   AdminGrid,
   customGridColumns,
   exportCsv,
   type GridColumn,
-} from "@/components/AdminGrid";
+} from "@/components/admin/AdminGrid";
 import {
   AdminBadge,
   AdminDrawer,
@@ -45,7 +45,7 @@ import {
   adminInput,
   adminSecondaryButton,
   type BadgeTone,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 
 type Registration = {
   id: string;

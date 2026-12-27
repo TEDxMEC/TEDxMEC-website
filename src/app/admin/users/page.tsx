@@ -13,8 +13,8 @@ import {
 } from "react-icons/lu";
 import { toast } from "@/lib/toast";
 import { Dropdown } from "@/components/Dropdown";
-import { AdminRefresh } from "@/components/AdminRefresh";
-import AdminShell from "@/components/AdminShell";
+import { AdminRefresh } from "@/components/admin/AdminRefresh";
+import AdminShell from "@/components/admin/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
@@ -23,14 +23,14 @@ import {
   deleteCustomColumn,
   type CustomColumn,
 } from "@/lib/customColumns";
-import { AdminAddUser } from "@/components/AdminAddUser";
-import { AdminColumns } from "@/components/AdminColumns";
+import { AdminAddUser } from "@/components/admin/AdminAddUser";
+import { AdminColumns } from "@/components/admin/AdminColumns";
 import {
   AdminGrid,
   customGridColumns,
   exportCsv,
   type GridColumn,
-} from "@/components/AdminGrid";
+} from "@/components/admin/AdminGrid";
 import {
   AdminBadge,
   AdminNotice,
@@ -38,7 +38,7 @@ import {
   adminButton,
   adminIconButton,
   adminSecondaryButton,
-} from "@/components/AdminPrimitives";
+} from "@/components/admin/AdminPrimitives";
 
 type Profile = {
   user_id: string;
