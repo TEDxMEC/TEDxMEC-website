@@ -1,0 +1,578 @@
+const SECRET = "PASTE_SECRET";
+const ENDPOINT = "PASTE_ENDPOINT";
+const TIME_LIMIT = 4 * 60 * 1000;
+const PHOTOS_AT_ONCE = 10;
+const BASE_TAB = "_tedx_sync";
+const PHOTO_TAB = "_tedx_photos";
+const TIME_FORMAT = "yyyy-mm-dd hh:mm am/pm";
+
+function setup() {
+  removeTriggers("hourly");
+  ScriptApp.newTrigger("hourly").timeBased().everyHours(1).create();
+  sync(true);
+}
+
+function hourly() {
+  sync(true);
+}
+
+function resume() {
+  removeTriggers("resume");
+  sync(true);
+}
+
+function doPost(event) {
+  const body = JSON.parse(event.postData.contents);
+  if (body.secret !== SECRET) return ContentService.createTextOutput("no");
+  if (body.action === "read") return answer(sync(true, null, body.columns));
+  if (body.action === "discard")
+    return answer(
+      sync(false, { cells: new Set(body.cells), rows: new Set(body.rows) }),
+    );
+  sync(body.everything === true);
+  return ContentService.createTextOutput("ok");
+}
+
+function answer(result) {
+  return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(
+    ContentService.MimeType.JSON,
+  );
+}
+
+function removeTriggers(name) {
+  ScriptApp.getProjectTriggers()
+    .filter((trigger) => trigger.getHandlerFunction() === name)
+    .forEach((trigger) => ScriptApp.deleteTrigger(trigger));
+}
+
+function resumeSoon() {
+  removeTriggers("resume");
+  ScriptApp.newTrigger("resume").timeBased().after(60000).create();
+}
+
+function ask(action, details) {
+  const response = UrlFetchApp.fetch(ENDPOINT, {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify({ ...details, action, secret: SECRET }),
+    muteHttpExceptions: true,
+  });
+  const text = response.getContentText();
+  if (response.getResponseCode() !== 200)
+    throw new Error("The website answered: " + text.slice(0, 200));
+  return JSON.parse(text);
+}
+
+function sync(everything, discard, columns) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) {
+    resumeSoon();
+    return { error: "Google is busy syncing. Try again in a minute." };
+  }
+  try {
+    const result = copyEverything(everything, discard, Boolean(columns));
+    ask("report", { details: result });
+    return columns ? readSheet(columns) : result;
+  } catch (error) {
+    const message = String(error.message || error);
+    ask("report", { error: message });
+    return { error: message };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function copyEverything(everything, discard, onlyReading) {
+  const started = Date.now();
+  const memory = PropertiesService.getScriptProperties();
+  const data = ask("pull", {
+    hash: everything || discard ? "" : memory.getProperty("hash") || "",
+  });
+  if (data.unchanged) return JSON.parse(memory.getProperty("result") || "{}");
+  if (!data.links.sheet || !data.links.folder)
+    throw new Error("Add the Sheet and Drive folder links in Settings");
+
+  const book = openBook(data.links.sheet);
+  const root = openFolder(data.links.folder);
+  if (onlyReading && data.hash === memory.getProperty("hash")) {
+    writeTabs(book, data.tabs, new PhotoStore(book, root, data.photos), true);
+    return JSON.parse(memory.getProperty("result") || "{}");
+  }
+  const backups = subfolder(root, "Backups");
+  if (memory.getProperty("sheet") !== book.getId()) {
+    if (hasContent(book))
+      DriveApp.getFileById(book.getId()).makeCopy(
+        book.getName() + " before sync " + today("yyyy-MM-dd hh.mm a"),
+        backups,
+      );
+    memory.setProperty("sheet", book.getId());
+    memory.deleteProperty("columns");
+  }
+
+  const photos = new PhotoStore(book, root, data.photos);
+  photos.removeDeleted();
+  writeTabs(book, data.tabs, photos, everything, discard);
+  saveFile(backups, "latest-backup.json", data.backup);
+  const daily = "backup-" + today("yyyy-MM-dd") + ".json";
+  if (!backups.getFilesByName(daily).hasNext())
+    saveFile(backups, daily, ask("full-backup", {}).backup);
+
+  const savedBefore = photos.saved();
+  const waiting = photos.copy(started);
+  if (photos.saved() > savedBefore) writeTabs(book, data.tabs, photos, false);
+
+  const result = {
+    rows: data.tabs[0].rows.length,
+    photos: photos.saved(),
+    waiting: waiting,
+    missing: photos.missing,
+  };
+  memory.setProperty("result", JSON.stringify(result));
+  if (waiting) {
+    memory.deleteProperty("hash");
+    resumeSoon();
+  } else memory.setProperty("hash", data.hash);
+  return result;
+}
+
+function openBook(link) {
+  try {
+    return SpreadsheetApp.openById(link.match(/\/d\/([\w-]+)/)[1]);
+  } catch (error) {
+    throw new Error(
+      "Google could not open the Sheet. Share it as Editor with the account that runs the script.",
+    );
+  }
+}
+
+function openFolder(link) {
+  try {
+    return DriveApp.getFolderById(link.match(/folders\/([\w-]+)/)[1]);
+  } catch (error) {
+    throw new Error(
+      "Google could not open the Drive folder. Share it as Editor with the account that runs the script.",
+    );
+  }
+}
+
+function today(format) {
+  return Utilities.formatDate(new Date(), "Asia/Kolkata", format);
+}
+
+function hasContent(book) {
+  return book.getSheets().some((sheet) => sheet.getLastRow() > 0);
+}
+
+function subfolder(root, name) {
+  const found = root.getFoldersByName(name);
+  return found.hasNext() ? found.next() : root.createFolder(name);
+}
+
+function saveFile(folder, name, content) {
+  const found = folder.getFilesByName(name);
+  if (found.hasNext()) found.next().setContent(content);
+  else folder.createFile(name, content, "application/json");
+}
+
+function hiddenTab(book, name) {
+  const found = book.getSheetByName(name);
+  if (found) return found;
+  const sheet = book.insertSheet(name, book.getSheets().length);
+  sheet.hideSheet();
+  return sheet;
+}
+
+function readRows(sheet, width) {
+  const last = sheet.getLastRow();
+  return last ? sheet.getRange(1, 1, last, width).getValues() : [];
+}
+
+function replaceRows(sheet, rows, width) {
+  const before = sheet.getLastRow();
+  makeRoom(sheet, rows.length, width);
+  if (rows.length) sheet.getRange(1, 1, rows.length, width).setValues(rows);
+  if (before > rows.length)
+    sheet
+      .getRange(rows.length + 1, 1, before - rows.length, width)
+      .clearContent();
+}
+
+function makeRoom(sheet, rows, columns) {
+  const moreRows = rows - sheet.getMaxRows();
+  const moreColumns = columns - sheet.getMaxColumns();
+  if (moreRows > 0) sheet.insertRowsAfter(sheet.getMaxRows(), moreRows);
+  if (moreColumns > 0)
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), moreColumns);
+}
+
+function findTab(book, name) {
+  for (const title of [name, "TEDx " + name, "TEDx " + name + " (website)"]) {
+    const sheet = book.getSheetByName(title);
+    if (!sheet) return book.insertSheet(title, visibleCount(book));
+    if (!sheet.getLastRow()) return sheet;
+    if (headersOf(sheet).includes("ID")) return sheet;
+  }
+  throw new Error("The Sheet already has other tabs named " + name);
+}
+
+function visibleCount(book) {
+  return book.getSheets().filter((sheet) => !sheet.isSheetHidden()).length;
+}
+
+function headersOf(sheet) {
+  if (!sheet.getLastColumn()) return [];
+  return sheet
+    .getRange(1, 1, 1, sheet.getLastColumn())
+    .getValues()[0]
+    .map((value) => String(value).trim());
+}
+
+function asCell(value) {
+  if (typeof value !== "string" || value === "") return value;
+  return value.startsWith("https://drive.google.com/") ? value : "'" + value;
+}
+
+function asNumber(value, zone) {
+  if (!(value instanceof Date)) return value;
+  const rounded = new Date(Math.round(value.getTime() / 1000) * 1000);
+  const clock = Utilities.formatDate(rounded, zone, "yyyy-MM-dd'T'HH:mm:ss'Z'");
+  return Date.parse(clock) / 1000 / (24 * 60 * 60) + 25569;
+}
+
+function writeTabs(book, tabs, photos, everything, discard) {
+  const baseTab = hiddenTab(book, BASE_TAB);
+  const base = new Map(
+    readRows(baseTab, 3).map(([tab, id, json]) => [
+      tab + "|" + id,
+      JSON.parse(json),
+    ]),
+  );
+  const nextBase = [];
+  const memory = PropertiesService.getScriptProperties();
+  const written = JSON.parse(memory.getProperty("columns") || "{}");
+  for (const tab of tabs) {
+    for (const row of tab.rows)
+      for (const key in row.values)
+        if (row.values[key] && row.values[key].photo)
+          row.values[key] = photos.link(row.values[key].photo) || row.values[key];
+    const sheet = findTab(book, tab.name);
+    removeOldColumns(sheet, tab, written[tab.name] || {});
+    written[tab.name] = Object.fromEntries(
+      tab.columns.map((column) => [column.key, column.label]),
+    );
+    const held = writeTab(sheet, tab, base, everything, discard);
+    for (const row of tab.rows)
+      nextBase.push([
+        tab.name,
+        row.id,
+        JSON.stringify({ ...plain(row.values), ...held.get(row.id) }),
+      ]);
+  }
+  SpreadsheetApp.flush();
+  replaceRows(baseTab, nextBase, 3);
+  memory.setProperty("columns", JSON.stringify(written));
+}
+
+function removeOldColumns(sheet, tab, written) {
+  const current = new Map(
+    tab.columns.map((column) => [column.key, column.label]),
+  );
+  for (const key in written) {
+    const label = current.get(key);
+    const headers = headersOf(sheet);
+    const at = headers.indexOf(written[key]) + 1;
+    if (!at || label === written[key]) continue;
+    if (label && !headers.includes(label))
+      sheet.getRange(1, at).setValue(asCell(label));
+    else if (![...current.values()].includes(written[key]))
+      sheet.deleteColumn(at);
+  }
+}
+
+function plain(values) {
+  const result = {};
+  for (const key in values)
+    result[key] = values[key] && values[key].photo ? "" : values[key];
+  return result;
+}
+
+function writeTab(sheet, tab, base, everything, discard) {
+  let headers = headersOf(sheet);
+  const fresh = !headers.length;
+  const missing = [{ key: "id", label: "ID" }, ...tab.columns].filter(
+    (column) => !headers.includes(column.label),
+  );
+  if (missing.length) {
+    makeRoom(sheet, 1, headers.length + missing.length);
+    sheet
+      .getRange(1, headers.length + 1, 1, missing.length)
+      .setValues([missing.map((column) => asCell(column.label))])
+      .setFontWeight("bold");
+    headers = headers.concat(missing.map((column) => column.label));
+  }
+  if (fresh) {
+    sheet.setFrozenRows(1);
+    sheet.hideColumns(1);
+  }
+
+  if (everything || missing.length)
+    for (const column of tab.columns.filter((item) => !item.locked || item.time))
+      sheet
+        .getRange(2, headers.indexOf(column.label) + 1, sheet.getMaxRows() - 1)
+        .setNumberFormat(column.time ? TIME_FORMAT : "@");
+
+  const idColumn = headers.indexOf("ID");
+  const current = readRows(sheet, headers.length);
+  const zone = sheet.getParent().getSpreadsheetTimeZone();
+  const { rowOf, spare } = findRows(current, idColumn);
+  const samePerson = (cells, values) =>
+    !String(cells[idColumn]) &&
+    ["Email", "Name"].every(
+      (label) =>
+        String(cells[headers.indexOf(label)]).trim().toLowerCase() ===
+        String(values[label.toLowerCase()]).trim().toLowerCase(),
+    );
+  const firstFill = !tab.rows.some((row) => rowOf.has(row.id));
+  const held = new Map();
+  const added = [];
+  for (const row of tab.rows) {
+    const values = plain(row.values);
+    const before = base.get(tab.name + "|" + row.id);
+    let index = rowOf.get(row.id);
+    if (index === undefined && tab.name === "Attendees") {
+      index = spare.find((at) => samePerson(current[at], values));
+      if (index !== undefined) {
+        spare.splice(spare.indexOf(index), 1);
+        sheet.getRange(index + 1, idColumn + 1).setValue(asCell(row.id));
+      }
+    }
+    if (index === undefined) {
+      const deletedByHand =
+        tab.name === "Attendees" &&
+        before &&
+        !firstFill &&
+        !["Removed", "Blacklisted"].includes(values.status) &&
+        !(discard && discard.rows.has(row.id));
+      if (deletedByHand) {
+        held.set(row.id, before);
+        continue;
+      }
+      const cells = headers.map(() => "");
+      cells[idColumn] = asCell(row.id);
+      for (const column of tab.columns)
+        cells[headers.indexOf(column.label)] = asCell(values[column.key]);
+      added.push(cells);
+      continue;
+    }
+    const keep = {};
+    for (const column of tab.columns) {
+      const at = headers.indexOf(column.label);
+      const inSheet = String(asNumber(current[index][at], zone) ?? "");
+      const now = String(values[column.key]);
+      if (inSheet === now) continue;
+      const known = before && column.key in before;
+      const was = known ? String(before[column.key]) : "";
+      const forced =
+        (discard && discard.cells.has(row.id + "|" + column.key)) ||
+        (everything && column.locked);
+      const edited = !column.locked && (known ? inSheet !== was : now === "");
+      if (edited && !forced) {
+        keep[column.key] = known ? before[column.key] : "";
+        continue;
+      }
+      if (forced || !known || was !== now)
+        sheet
+          .getRange(index + 1, at + 1)
+          .setValue(asCell(values[column.key]));
+    }
+    held.set(row.id, keep);
+  }
+
+  if (added.length) {
+    const start = sheet.getLastRow() + 1;
+    makeRoom(sheet, start + added.length - 1, headers.length);
+    sheet.getRange(start, 1, added.length, headers.length).setValues(added);
+  }
+  if (everything || added.length)
+    showTimes(
+      sheet,
+      tab.rows.filter((row) => row.time),
+      headers,
+    );
+
+  const kept = new Set(tab.rows.map((row) => row.id));
+  if (tab.name !== "Attendees" && tab.rows.length)
+    [...rowOf.entries()]
+      .filter(([id]) => !kept.has(id) && base.has(tab.name + "|" + id))
+      .sort((a, b) => b[1] - a[1])
+      .forEach(([, index]) => sheet.deleteRow(index + 1));
+  return held;
+}
+
+function showTimes(sheet, rows, headers) {
+  if (!rows.length) return;
+  const { rowOf } = findRows(
+    readRows(sheet, headers.length),
+    headers.indexOf("ID"),
+  );
+  for (const row of rows)
+    if (rowOf.has(row.id))
+      sheet
+        .getRange(rowOf.get(row.id) + 1, headers.indexOf("Value") + 1)
+        .setNumberFormat(TIME_FORMAT);
+}
+
+function findRows(current, idColumn) {
+  const rowOf = new Map();
+  const spare = [];
+  current.forEach((cells, index) => {
+    if (!index || cells.every((cell) => cell === "")) return;
+    const id = String(cells[idColumn] ?? "");
+    if (!id || rowOf.has(id)) spare.push(index);
+    else rowOf.set(id, index);
+  });
+  return { rowOf, spare };
+}
+
+function asText(value, formula) {
+  if (/^=?\+/.test(formula)) return formula.replace("=", "");
+  return value instanceof Date
+    ? Utilities.formatDate(value, "Asia/Kolkata", "yyyy-MM-dd HH:mm").replace(
+        " 00:00",
+        "",
+      )
+    : String(value ?? "");
+}
+
+function readSheet(columns) {
+  const memory = PropertiesService.getScriptProperties();
+  const book = SpreadsheetApp.openById(memory.getProperty("sheet"));
+  const sheet = findTab(book, "Attendees");
+  const headers = headersOf(sheet);
+  const current = readRows(sheet, headers.length);
+  const typed = sheet
+    .getRange(1, 1, Math.max(current.length, 1), headers.length)
+    .getFormulas();
+  const { rowOf, spare } = findRows(current, headers.indexOf("ID"));
+  const edits = [];
+  const deleted = [];
+  for (const [tab, id, json] of readRows(hiddenTab(book, BASE_TAB), 3)) {
+    if (tab !== "Attendees") continue;
+    const index = rowOf.get(String(id));
+    if (index === undefined) {
+      deleted.push(id);
+      continue;
+    }
+    const before = JSON.parse(json);
+    for (const column of columns.filter((item) => !item.locked)) {
+      const at = headers.indexOf(column.label);
+      if (at < 0) continue;
+      const value = asText(current[index][at], typed[index][at]);
+      const base = String(before[column.key] ?? "");
+      if (value !== base) edits.push({ id, key: column.key, value, base });
+    }
+  }
+  const added = spare.map((index) =>
+    Object.fromEntries(
+      headers.map((header, at) => [
+        header,
+        asText(current[index][at], typed[index][at]),
+      ]),
+    ),
+  );
+  return { edits, deleted, added };
+}
+
+class PhotoStore {
+  constructor(book, root, photos) {
+    this.sheet = hiddenTab(book, PHOTO_TAB);
+    this.root = root;
+    this.photos = photos;
+    this.missing = 0;
+    this.all = readRows(this.sheet, 3);
+    this.links = new Map(
+      this.all
+        .filter((row) => row[2] === root.getId())
+        .map((row) => [row[0], row[1]]),
+    );
+  }
+
+  link(key) {
+    return this.links.get(key);
+  }
+
+  saved() {
+    return this.photos.filter((photo) => this.links.has(photo.key)).length;
+  }
+
+  removeDeleted() {
+    const wanted = new Set(this.photos.map((photo) => photo.key));
+    const gone = [...this.links].filter(([key]) => !wanted.has(key));
+    for (const [key, url] of gone) {
+      try {
+        DriveApp.getFileById(url.match(/\/d\/([\w-]+)/)[1]).setTrashed(true);
+      } catch (error) {
+        console.log("Already gone from Drive: " + key);
+      }
+      this.links.delete(key);
+    }
+    if (gone.length) this.save();
+  }
+
+  remember(photo, file) {
+    this.links.set(photo.key, file.getUrl());
+  }
+
+  save() {
+    const rows = [...this.links].map(([key, url]) => [
+      key,
+      url,
+      this.root.getId(),
+    ]);
+    replaceRows(this.sheet, rows, 3);
+  }
+
+  copy(started) {
+    let todo = this.photos.filter((photo) => !this.links.has(photo.key));
+    if (!todo.length) return 0;
+    const folders = {};
+    const already = new Map();
+    for (const photo of todo)
+      if (!folders[photo.folder]) {
+        folders[photo.folder] = subfolder(this.root, photo.folder);
+        const files = folders[photo.folder].getFiles();
+        while (files.hasNext()) {
+          const file = files.next();
+          const tag = file.getName().match(/ - ([0-9a-f]{10})\.\w+$/);
+          if (tag) already.set(tag[1], file);
+        }
+      }
+    for (const photo of todo)
+      if (already.has(photo.tag)) this.remember(photo, already.get(photo.tag));
+    todo = todo.filter((photo) => !this.links.has(photo.key));
+
+    while (todo.length && Date.now() - started < TIME_LIMIT) {
+      const group = todo.splice(0, PHOTOS_AT_ONCE);
+      const urls = ask("photo-links", {
+        keys: group.map((photo) => photo.key),
+      }).urls;
+      const ready = group.filter((photo) => urls[photo.key]);
+      const answers = UrlFetchApp.fetchAll(
+        ready.map((photo) => ({
+          url: urls[photo.key],
+          muteHttpExceptions: true,
+        })),
+      );
+      ready.forEach((photo, index) => {
+        if (answers[index].getResponseCode() !== 200) return;
+        const picture = answers[index].getBlob().setName(photo.name);
+        this.remember(photo, folders[photo.folder].createFile(picture));
+      });
+      this.missing += group.filter(
+        (photo) => !this.links.has(photo.key),
+      ).length;
+    }
+    this.save();
+    return todo.length;
+  }
+}

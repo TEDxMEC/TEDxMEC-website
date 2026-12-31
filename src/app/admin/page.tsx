@@ -21,6 +21,7 @@ import {
 import { tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
+import { showTime } from "@/lib/showTime";
 
 type Row = {
   status: string;
@@ -30,6 +31,7 @@ type Row = {
   created_at: string;
 };
 type Bar = { label: string; value: number };
+type Backup = { synced_at: string | null; error: string | null };
 
 function lastSevenDays(dates: (string | null)[]): Bar[] {
   return Array.from({ length: 7 }, (_, index) => {
@@ -81,6 +83,26 @@ function Stat({
       type="button"
     >
       {details}
+    </button>
+  );
+}
+
+function BackupStatus({ backup }: { backup: Backup | null }) {
+  const { openTarget } = useContext(AdminContext);
+  if (!backup) return null;
+  let text = "Google backup not set up";
+  if (backup.synced_at)
+    text = `Google backup: ${showTime(backup.synced_at)}`;
+  if (backup.error) text = "Google backup has a problem";
+  return (
+    <button
+      className={`rounded px-2 py-1 text-xs transition-colors hover:bg-hover ${backup.error ? "text-maroon-text" : "text-fg-muted"}`}
+      onClick={() =>
+        openTarget({ href: "/admin/settings/", view: "Google backup" })
+      }
+      type="button"
+    >
+      {text}
     </button>
   );
 }
@@ -137,18 +159,22 @@ export default function AdminHome() {
   const [capacity, setCapacity] = useState<number | null>(() =>
     recall("dashboard.capacity", null),
   );
+  const [backup, setBackup] = useState<Backup | null>(() =>
+    recall("dashboard.backup", null),
+  );
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(!isRemembered("dashboard.rows"));
 
   async function refresh() {
     const db = tedxSchema();
-    const [registrations, seats, config] = await Promise.all([
+    const [registrations, seats, config, google] = await Promise.all([
       db
         .from("registrations")
         .select("status,payment_check,checked_in_at,food_pref,created_at")
         .neq("status", "started"),
       db.rpc("seats_left"),
       db.rpc("public_sale_config"),
+      db.from("google_sync").select("synced_at,error").maybeSingle(),
     ]);
     setLoading(false);
     const error = registrations.error ?? seats.error ?? config.error;
@@ -161,6 +187,7 @@ export default function AdminHome() {
     setCapacity(
       remember("dashboard.capacity", config.data?.[0]?.capacity ?? null),
     );
+    setBackup(remember("dashboard.backup", google.data));
     setMessage("");
   }
 
@@ -170,7 +197,7 @@ export default function AdminHome() {
       if (active) await refresh();
     }
     void load();
-    const stop = watchTedxTable("registrations", load);
+    const stop = watchTedxTable(["registrations", "google_sync"], load);
     return () => {
       active = false;
       stop();
@@ -285,7 +312,10 @@ export default function AdminHome() {
                 {rows.length}{" "}
                 <span className="text-fg-light">total registrations</span>
               </h2>
-              <AdminRefresh onRefresh={refresh} />
+              <div className="flex items-center gap-2">
+                <BackupStatus backup={backup} />
+                <AdminRefresh onRefresh={refresh} />
+              </div>
             </div>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               <ChartCard

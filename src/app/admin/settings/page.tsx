@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   LuCalendarClock,
+  LuCloudUpload,
   LuSettings,
   LuTicket,
   LuTrash2,
@@ -12,6 +13,7 @@ import { FileField } from "@/components/FileField";
 import { toast } from "@/lib/toast";
 import AdminShell from "@/components/admin/AdminShell";
 import { AdminDatePicker } from "@/components/admin/AdminDatePicker";
+import { AdminGoogleBackup } from "@/components/admin/AdminGoogleBackup";
 import {
   compressUpload,
   type SalePhase,
@@ -55,6 +57,7 @@ const sections = [
   { label: "General", icon: LuSettings },
   { label: "Sale phases", icon: LuCalendarClock },
   { label: "Ticket types", icon: LuTicket },
+  { label: "Google backup", icon: LuCloudUpload },
 ];
 
 export default function AdminSettings() {
@@ -367,11 +370,13 @@ export default function AdminSettings() {
       <div
         className="min-h-0 flex-1 overflow-y-auto"
         onChangeCapture={() => {
-          edited.current = true;
+          if (section !== "Google backup") edited.current = true;
         }}
       >
         <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
           <h1 className="mb-8 font-title text-2xl font-medium">{section}</h1>
+
+          {section === "Google backup" && <AdminGoogleBackup />}
 
           {section === "General" && settings && (
             <form
