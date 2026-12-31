@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import {
   LuAward,
   LuHouse,
@@ -112,6 +112,11 @@ const remembered: {
 } = { user: null, role: null, eventName: "TEDxMEC", salesOpen: null };
 
 let pendingTarget: SearchTarget | null = null;
+
+export const AdminContext = createContext<{
+  admin: boolean;
+  openTarget: (target: SearchTarget) => void;
+}>({ admin: false, openTarget: () => {} });
 
 export default function AdminShell({
   children,
@@ -255,10 +260,11 @@ export default function AdminShell({
     const target = pendingTarget;
     if (!target || !allowed) return;
     if (pathname.replace(/\/$/, "") !== target.href.replace(/\/$/, "")) return;
-    pendingTarget = null;
     const item = target.view
       ? panel?.items.find(({ label }) => label === target.view)
       : panel?.items[0];
+    if (!item && pageLoading) return;
+    pendingTarget = null;
     if (target.view || target.find) item?.onSelect();
     if (target.view || target.find) onFind?.(target.find ?? "");
   });
@@ -536,7 +542,11 @@ export default function AdminShell({
               Your account does not have access to this page.
             </p>
           )}
-          {!showLoader && allowed && children}
+          {!showLoader && allowed && (
+            <AdminContext value={{ admin: role === "admin", openTarget }}>
+              {children}
+            </AdminContext>
+          )}
         </section>
       </div>
 

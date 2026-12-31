@@ -130,7 +130,7 @@ const paymentFields =
 
 const views: { label: string; icon: IconType; adminOnly?: boolean }[] = [
   { label: "All attendees", icon: LuUsers },
-  { label: "Registered", icon: LuTicket, adminOnly: true },
+  { label: "Registered", icon: LuTicket },
   { label: "Checked in", icon: LuCircleCheck },
   { label: "Not checked in", icon: LuCircleDashed },
   { label: "Payment to check", icon: LuWallet, adminOnly: true },

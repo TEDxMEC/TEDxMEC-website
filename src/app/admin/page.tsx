@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import {
   LuArmchair,
   LuChartNoAxesColumn,
@@ -12,7 +12,7 @@ import {
 } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import { AdminRefresh } from "@/components/admin/AdminRefresh";
-import AdminShell from "@/components/admin/AdminShell";
+import AdminShell, { AdminContext } from "@/components/admin/AdminShell";
 import {
   AdminNotice,
   adminCard,
@@ -49,21 +49,39 @@ function Stat({
   icon: Icon,
   label,
   value,
+  href,
+  view,
+  adminOnly = false,
 }: {
   icon: IconType;
   label: string;
   value: string;
+  href: string;
+  view: string;
+  adminOnly?: boolean;
 }) {
-  return (
-    <div className="flex items-center gap-4">
+  const { admin, openTarget } = useContext(AdminContext);
+  const details = (
+    <>
       <span className="grid h-16 w-16 shrink-0 place-items-center rounded-md border border-line bg-surface text-fg-light">
         <Icon aria-hidden="true" size={18} strokeWidth={1.5} />
       </span>
-      <div className="min-w-0">
-        <p className={adminMono}>{label}</p>
-        <p className="mt-1 truncate text-base">{value}</p>
-      </div>
-    </div>
+      <span className="min-w-0">
+        <span className={`block ${adminMono}`}>{label}</span>
+        <span className="mt-1 block truncate text-base">{value}</span>
+      </span>
+    </>
+  );
+  if (adminOnly && !admin)
+    return <div className="flex items-center gap-4">{details}</div>;
+  return (
+    <button
+      className="-m-2 flex items-center gap-4 rounded-lg p-2 text-left transition-colors hover:bg-hover active:bg-pressed"
+      onClick={() => openTarget({ href, view })}
+      type="button"
+    >
+      {details}
+    </button>
   );
 }
 
@@ -185,33 +203,48 @@ export default function AdminHome() {
                 <div className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2">
                   <Stat
                     icon={LuTicket}
+                    href="/admin/attendees/"
                     label="Registered"
                     value={String(registered.length)}
+                    view="Registered"
                   />
                   <Stat
                     icon={LuArmchair}
+                    adminOnly
+                    href="/admin/settings/"
                     label="Seats left"
                     value={String(seatsLeft)}
+                    view="General"
                   />
                   <Stat
                     icon={LuCircleCheck}
+                    href="/admin/attendees/"
                     label="Checked in"
                     value={String(checkedIn.length)}
+                    view="Checked in"
                   />
                   <Stat
                     icon={LuSalad}
+                    href="/admin/attendees/"
                     label="Food"
                     value={`${veg} veg · ${nonVeg} non-veg`}
+                    view="Registered"
                   />
                   <Stat
                     icon={LuReceipt}
+                    adminOnly
+                    href="/admin/attendees/"
                     label="Refund due"
                     value={String(refundDue.length)}
+                    view="Refund due"
                   />
                   <Stat
                     icon={LuTriangleAlert}
+                    adminOnly
+                    href="/admin/attendees/"
                     label="Payment mismatch"
                     value={String(mismatched.length)}
+                    view="Payment mismatch"
                   />
                 </div>
               </div>

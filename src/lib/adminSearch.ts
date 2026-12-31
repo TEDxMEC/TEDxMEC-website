@@ -34,11 +34,11 @@ const places: {
     words:
       "registrations registered registers signups bookings orders entries records sheet spreadsheet excel table rows data list students buyers customers payments paid money amount utr transaction receipt screenshot proof attendance attending audience guests visitors people participants crowd names food meal lunch diet veg vegetarian nonveg fasting check-in checkin phone email contact walk-in walkin export csv download add new",
     views: {
+      Registered: "confirmed paid successful complete booked valid",
       "Checked in": "arrived entered present inside came",
       "Not checked in": "absent missing pending waiting remaining noshow",
     },
     adminViews: {
-      Registered: "confirmed paid successful complete booked valid",
       "Payment to check":
         "unchecked unverified verify review pending payment waiting",
       "Payment mismatch":
