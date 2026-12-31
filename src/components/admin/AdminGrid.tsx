@@ -72,7 +72,7 @@ type GridContext<Row> = {
   onOpen?: (row: Row) => void;
 };
 
-const pageSize = 100;
+const pageSizes = [100, 200, 300, 400, 500];
 const checkWidth = 64;
 
 const theme = themeQuartz.withParams({
@@ -251,6 +251,7 @@ export function AdminGrid<Row>({
   const api = useRef<GridApi<Row> | null>(null);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
+  const [pageSize, setPageSize] = useState(pageSizes[0]);
   const wide = useSyncExternalStore(
     watchWidth,
     () => window.matchMedia("(min-width: 768px)").matches,
@@ -495,9 +496,18 @@ export function AdminGrid<Row>({
         >
           <LuArrowRight aria-hidden="true" size={14} />
         </button>
-        <span className="hidden whitespace-nowrap sm:inline">
-          {pageSize} rows per page
-        </span>
+        <div className="hidden w-[172px] shrink-0 sm:block">
+          <Dropdown
+            className="h-[26px] rounded-md px-2 whitespace-nowrap"
+            label="Rows per page"
+            onChange={setPageSize}
+            options={pageSizes.map((size) => ({
+              value: size,
+              label: `${size} rows per page`,
+            }))}
+            value={pageSize}
+          />
+        </div>
         <span className="ml-auto whitespace-nowrap">
           {selected.length > 0 && `${selected.length} selected · `}
           {shown.length}{" "}
