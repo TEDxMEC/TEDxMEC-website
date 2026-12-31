@@ -25,6 +25,7 @@ import AdminShell from "@/components/admin/AdminShell";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
+import { searchRows } from "@/lib/gridFilters";
 import { useNotes } from "@/lib/useNotes";
 import {
   columnsFor,
@@ -398,13 +399,6 @@ export default function AdminAttendees() {
 
   const groupRows = rows.filter((row) => roles.includes(row.role));
   const shownViews = views.filter((item) => isAdmin || !item.adminOnly);
-  const visible = groupRows.filter(
-    (row) =>
-      matchesView(row, view) &&
-      `${row.name} ${row.email} ${row.ticket_type?.label ?? ""} ${row.ticket_code ?? ""}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
 
   const createdColumn: GridColumn<Attendee> = {
     key: "created",
@@ -600,6 +594,12 @@ export default function AdminAttendees() {
       ]
     : [];
 
+  const visible = searchRows(
+    columns,
+    groupRows.filter((row) => matchesView(row, view)),
+    query,
+  );
+
   return (
     <AdminShell
       loading={loading}
@@ -635,7 +635,7 @@ export default function AdminAttendees() {
     >
       <AdminToolbar
         onQuery={setQuery}
-        placeholder="Filter by name, email, ticket…"
+        placeholder="Search all columns…"
         query={query}
       >
         {isAdmin && (

@@ -7,6 +7,7 @@ import AdminShell from "@/components/admin/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
+import { searchRows } from "@/lib/gridFilters";
 import { useNotes } from "@/lib/useNotes";
 import {
   AdminGrid,
@@ -172,13 +173,6 @@ export default function AdminAudit() {
     };
   }, []);
   const tables = [...new Set(rows.map((row) => row.table_name))].sort();
-  const visible = rows.filter(
-    (row) =>
-      (table === null || row.table_name === table) &&
-      `${row.action} ${row.table_name} ${row.row_id} ${row.actor_id ?? "system"} ${row.actor_role ?? ""}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
 
   const columns: GridColumn<AuditRow>[] = [
     {
@@ -228,6 +222,12 @@ export default function AdminAudit() {
     notesColumn(notes, (row) => String(row.id), saveNote),
   ];
 
+  const visible = searchRows(
+    columns,
+    rows.filter((row) => table === null || row.table_name === table),
+    query,
+  );
+
   return (
     <AdminShell
       loading={loading}
@@ -249,7 +249,7 @@ export default function AdminAudit() {
     >
       <AdminToolbar
         onQuery={setQuery}
-        placeholder="Filter by action, table, row…"
+        placeholder="Search all columns…"
         query={query}
       >
         <button

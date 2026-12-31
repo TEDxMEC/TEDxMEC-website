@@ -118,6 +118,27 @@ export function filterRows<Row>(
   );
 }
 
+export function searchRows<Row>(
+  columns: GridColumn<Row>[],
+  rows: Row[],
+  query: string,
+) {
+  const wanted = query.trim().toLowerCase();
+  if (!wanted) return rows;
+  const searched = (columns as AnyColumn[]).filter(
+    ({ type }) => type !== "timestamp",
+  );
+  return rows.filter((row) =>
+    searched.some((column) => {
+      const value = String(column.value(row) ?? "").toLowerCase();
+      return (
+        value.includes(wanted) ||
+        (column.type === "enum" && value.replaceAll("_", " ").includes(wanted))
+      );
+    }),
+  );
+}
+
 export function describeFilter(
   { condition, values }: ColumnFilter,
   type?: string,

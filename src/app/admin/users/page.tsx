@@ -18,6 +18,7 @@ import AdminShell from "@/components/admin/AdminShell";
 import { tedxSchema } from "@/lib/supabase/browser";
 import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
+import { searchRows } from "@/lib/gridFilters";
 import { useNotes } from "@/lib/useNotes";
 import {
   columnsFor,
@@ -177,13 +178,6 @@ export default function AdminUsers() {
     toast.result(error, "User role updated", "Role not changed");
   }
 
-  const visible = profiles.filter(
-    (profile) =>
-      (view === null || profile.role === view) &&
-      `${profile.full_name} ${profile.email}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
 
   const editable = profiles.some((profile) => profile.custom !== undefined);
   const columns: GridColumn<Profile>[] = [
@@ -265,6 +259,12 @@ export default function AdminUsers() {
     ),
   ];
 
+  const visible = searchRows(
+    columns,
+    profiles.filter((profile) => view === null || profile.role === view),
+    query,
+  );
+
   return (
     <AdminShell
       loading={loading}
@@ -287,7 +287,7 @@ export default function AdminUsers() {
     >
       <AdminToolbar
         onQuery={setQuery}
-        placeholder="Filter by name or email…"
+        placeholder="Search all columns…"
         query={query}
       >
         {editable && (
