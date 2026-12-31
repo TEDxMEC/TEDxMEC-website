@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useRef,
@@ -15,13 +16,16 @@ import {
   LuArrowUp,
   LuCheck,
   LuChevronDown,
+  LuListFilter,
   LuTrash2,
   LuX,
 } from "react-icons/lu";
+import { AdminGridFilter } from "@/components/admin/AdminGridFilter";
+import { FilterContext } from "@/lib/gridFilters";
 import { useDismiss } from "@/lib/useDismiss";
 
-const menuWidth = 208;
-const menuHeight = 160;
+const menuWidth = 272;
+const menuHeight = 520;
 const menuItem =
   "flex h-8 w-full items-center gap-2 rounded px-2 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-hover active:bg-pressed";
 
@@ -43,6 +47,8 @@ export function AdminGridHeader({
     top: number;
     left: number;
   } | null>(null);
+  const { filters } = useContext(FilterContext);
+  const filtered = Boolean(filters[column.getColId()]);
   const open = place !== null;
   const close = () => setPlace(null);
   const watchSort = useCallback(
@@ -66,7 +72,10 @@ export function AdminGridHeader({
     if (open || !box || !root || !cell) return close();
     setPlace({
       root,
-      top: Math.min(box.bottom + 4, window.innerHeight - menuHeight),
+      top: Math.max(
+        8,
+        Math.min(box.bottom + 4, window.innerHeight - menuHeight - 8),
+      ),
       left: Math.max(
         8,
         Math.min(
@@ -98,12 +107,24 @@ export function AdminGridHeader({
   useEffect(() => {
     if (!open) return;
     menu.current?.querySelector("button")?.focus();
-    const onMove = () => setPlace(null);
-    document.addEventListener("scroll", onMove, true);
-    window.addEventListener("resize", onMove);
+    const width = window.innerWidth;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        (menu.current?.contains(target) || target.closest('[role="listbox"]'))
+      )
+        return;
+      setPlace(null);
+    };
+    const onResize = () => {
+      if (window.innerWidth !== width) setPlace(null);
+    };
+    document.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
     return () => {
-      document.removeEventListener("scroll", onMove, true);
-      window.removeEventListener("resize", onMove);
+      document.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
     };
   }, [open]);
 
@@ -117,26 +138,49 @@ export function AdminGridHeader({
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Tab") return close();
+    const target = event.target as HTMLElement;
+    if (!event.currentTarget.contains(target)) return;
+    if (event.key === "Tab") {
+      const fields = [
+        ...event.currentTarget.querySelectorAll<HTMLElement>(
+          "button:enabled, input, [role=combobox]",
+        ),
+      ];
+      const edge = event.shiftKey ? fields[0] : fields.at(-1);
+      if (target !== edge) return;
+      event.preventDefault();
+      return (event.shiftKey ? fields.at(-1) : fields[0])?.focus();
+    }
+    if (!(target instanceof HTMLButtonElement)) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
-    const items = [...event.currentTarget.querySelectorAll("button")];
-    const index = items.indexOf(event.target as HTMLButtonElement);
+    const items = [...event.currentTarget.querySelectorAll("button:enabled")] as HTMLButtonElement[];
+    const index = items.indexOf(target);
     items[(index + step + items.length) % items.length]?.focus();
   }
 
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-2">
+    <span
+      className="flex min-w-0 flex-1 items-center gap-2"
+      data-filtered={filtered || undefined}
+    >
       <span className="truncate">{displayName}</span>
       <span className="min-w-0 flex-1 truncate font-normal text-fg-muted">
         {type}
       </span>
       {sort === "asc" && <LuArrowUp aria-hidden="true" size={14} />}
       {sort === "desc" && <LuArrowDown aria-hidden="true" size={14} />}
+      {filtered && (
+        <LuListFilter
+          aria-label="Filtered"
+          className="text-maroon-text"
+          size={14}
+        />
+      )}
       <button
         aria-expanded={open}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-label={`${displayName} column options`}
         className={`grid h-6 w-6 shrink-0 place-items-center rounded text-fg-muted transition-colors hover:bg-overlay hover:text-fg active:bg-pressed ${open ? "bg-overlay text-fg" : ""}`}
         ref={trigger}
@@ -148,16 +192,20 @@ export function AdminGridHeader({
         createPortal(
           <div
             aria-label={`${displayName} column options`}
-            className="fixed z-[60] rounded-md border border-line-strong bg-raised p-1 font-studio text-[13px] text-fg-light shadow-2xl"
+            className="fixed z-[60] overflow-y-auto rounded-md border border-line-strong bg-raised p-1 font-studio text-[13px] text-fg-light shadow-2xl"
             onKeyDown={onKeyDown}
             ref={menu}
-            role="menu"
-            style={{ top: place.top, left: place.left, width: menuWidth }}
+            role="dialog"
+            style={{
+              top: place.top,
+              left: place.left,
+              width: menuWidth,
+              maxHeight: `calc(100dvh - ${place.top + 8}px)`,
+            }}
           >
             <button
               className={menuItem}
               onClick={() => setSort("asc")}
-              role="menuitem"
               type="button"
             >
               <LuArrowUp aria-hidden="true" size={14} />
@@ -169,7 +217,6 @@ export function AdminGridHeader({
             <button
               className={menuItem}
               onClick={() => setSort("desc")}
-              role="menuitem"
               type="button"
             >
               <LuArrowDown aria-hidden="true" size={14} />
@@ -182,7 +229,6 @@ export function AdminGridHeader({
               <button
                 className={menuItem}
                 onClick={() => setSort(null)}
-                role="menuitem"
                 type="button"
               >
                 <LuX aria-hidden="true" size={14} />
@@ -197,7 +243,6 @@ export function AdminGridHeader({
                     close();
                     onDelete();
                   }}
-                  role="menuitem"
                   type="button"
                 >
                   <LuTrash2 aria-hidden="true" size={14} />
@@ -205,6 +250,14 @@ export function AdminGridHeader({
                 </button>
               </div>
             )}
+            <AdminGridFilter
+              columnKey={column.getColId()}
+              onClose={() => {
+                close();
+                trigger.current?.focus();
+              }}
+              type={type}
+            />
           </div>,
           place.root,
         )}

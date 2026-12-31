@@ -44,12 +44,14 @@ export function AdminDatePicker({
   onChange,
   after,
   optional = false,
+  allowPast = false,
 }: {
   label: string;
   value: string | null;
   onChange: (value: string | null) => void;
   after?: string | null;
   optional?: boolean;
+  allowPast?: boolean;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -91,9 +93,13 @@ export function AdminDatePicker({
     const box = trigger.current?.getBoundingClientRect();
     const root = trigger.current?.closest(".admin-root");
     if (open || !box || !root) return setOpen(null);
-    const earliest = earliestAfter(after);
+    const earliest = allowPast ? new Date(0) : earliestAfter(after);
     const below = box.bottom + 4 + panelHeight <= window.innerHeight;
-    const shown = chosen && chosen > earliest ? chosen : earliest;
+    const shown = chosen && chosen > earliest
+        ? chosen
+        : allowPast
+          ? new Date()
+          : earliest;
     setMonth(new Date(shown.getFullYear(), shown.getMonth(), 1));
     setOpen({
       root,
@@ -112,7 +118,7 @@ export function AdminDatePicker({
   }
 
   function chooseDay(day: Date) {
-    const time = chosen ?? new Date(2026, 0, 1, 9, 0);
+    const time = chosen ?? new Date(2026, 0, 1, allowPast ? 0 : 9, 0);
     choose(
       new Date(
         day.getFullYear(),

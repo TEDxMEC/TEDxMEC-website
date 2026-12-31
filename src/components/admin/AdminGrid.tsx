@@ -27,11 +27,21 @@ import {
   type CustomCellEditorProps,
   type CustomCellRendererProps,
 } from "ag-grid-react";
-import { LuArrowLeft, LuArrowRight } from "react-icons/lu";
+import { LuArrowLeft, LuArrowRight, LuX } from "react-icons/lu";
 import { adminIconButton } from "@/components/admin/AdminPrimitives";
 import { AdminGridHeader } from "@/components/admin/AdminGridHeader";
 import { Dropdown } from "@/components/Dropdown";
 import type { CustomColumn } from "@/lib/customColumns";
+import {
+  describeFilter,
+  FilterContext,
+  filterRows,
+  filterValue,
+  onClearGridFilters,
+  shareFilters,
+  sharedFilters,
+  type GridFilters,
+} from "@/lib/gridFilters";
 import type { Notes } from "@/lib/useNotes";
 
 ModuleRegistry.registerModules([
@@ -119,7 +129,9 @@ export function exportCsv<Row>(
 ) {
   const content = [
     columns.map((column) => column.label),
-    ...rows.map((row) => columns.map((column) => column.value(row))),
+    ...filterRows(columns, rows, sharedFilters(name)).map((row) =>
+      columns.map((column) => column.value(row)),
+    ),
   ]
     .map((line) => line.map(csvCell).join(","))
     .join("\r\n");
@@ -244,6 +256,9 @@ export function AdminGrid<Row>({
     () => window.matchMedia("(min-width: 768px)").matches,
     () => true,
   );
+  const [filters, setFilters] = useState<GridFilters>({});
+  const shown = filterRows(columns, rows, filters);
+  const filtered = columns.filter(({ key }) => filters[key]);
   const storageKey = `tedx-grid-${name}`;
   const shape = JSON.stringify(
     columns.map(({ key, label, type, width, options, save }) => ({
@@ -301,6 +316,29 @@ export function AdminGrid<Row>({
   }, [columns, rows]);
 
   useEffect(() => {
+    shareFilters(name, filters);
+    return () => shareFilters(name, {});
+  }, [name, filters]);
+
+  useEffect(() => onClearGridFilters(() => setFilters({})), []);
+
+  function changeFilters(next: GridFilters) {
+    setFilters(next);
+    onSelect([]);
+  }
+
+  function countValues(key: string) {
+    const counts = new Map<string, number>();
+    const column = columns.find((item) => item.key === key);
+    if (!column) return counts;
+    for (const row of filterRows(columns, rows, filters, key)) {
+      const value = filterValue(column as GridColumn<unknown>, row);
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  useEffect(() => {
     if (selected.length === 0) api.current?.deselectAll();
   }, [selected.length]);
 
@@ -323,8 +361,53 @@ export function AdminGrid<Row>({
   }
 
   return (
-    <>
-      <div className="relative min-h-0 flex-1 bg-studio">
+    <FilterContext
+      value={{
+        filters,
+        countValues,
+        setFilter: (key, filter) => {
+          const next = { ...filters };
+          if (filter) next[key] = filter;
+          else delete next[key];
+          changeFilters(next);
+        },
+      }}
+    >
+      {filtered.length > 0 && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 text-xs">
+          {filtered.map((column) => (
+            <span
+              className="flex h-6 max-w-full items-center gap-1 rounded-md border border-maroon-line/50 bg-maroon/25 pl-2 text-fg"
+              key={column.key}
+            >
+              <span className="truncate">
+                <span className="text-maroon-text">{column.label}:</span>{" "}
+                {describeFilter(filters[column.key], column.type)}
+              </span>
+              <button
+                aria-label={`Remove ${column.label} filter`}
+                className="grid size-6 shrink-0 place-items-center rounded-md transition-colors hover:bg-maroon-hover active:bg-maroon-pressed"
+                onClick={() => {
+                  const next = { ...filters };
+                  delete next[column.key];
+                  changeFilters(next);
+                }}
+                type="button"
+              >
+                <LuX aria-hidden="true" size={12} />
+              </button>
+            </span>
+          ))}
+          <button
+            className="h-6 rounded-md px-2 text-fg-light transition-colors hover:bg-hover active:bg-pressed hover:text-fg"
+            onClick={() => changeFilters({})}
+            type="button"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
+      <div className="relative min-h-0 flex-1 bg-studio [&_.ag-header-cell:has([data-filtered])]:bg-maroon/30! [&_.ag-header-cell:has([data-filtered]):hover]:bg-maroon/45!">
         <AgGridReact<Row>
           animateRows={false}
           columnDefs={definitions}
@@ -368,7 +451,7 @@ export function AdminGrid<Row>({
           pagination
           paginationPageSize={pageSize}
           paginationPageSizeSelector={false}
-          rowData={rows}
+          rowData={shown}
           rowSelection={{
             mode: "multiRow",
             enableClickSelection: false,
@@ -386,9 +469,9 @@ export function AdminGrid<Row>({
           suppressPaginationPanel
           theme={theme}
         />
-        {rows.length === 0 && (
+        {shown.length === 0 && (
           <p className="pointer-events-none absolute inset-x-0 top-20 px-4 text-center text-[13px] text-fg-muted">
-            {empty}
+            {rows.length > 0 ? "No rows match these filters" : empty}
           </p>
         )}
       </div>
@@ -417,9 +500,11 @@ export function AdminGrid<Row>({
         </span>
         <span className="ml-auto whitespace-nowrap">
           {selected.length > 0 && `${selected.length} selected · `}
-          {rows.length} {rows.length === 1 ? "record" : "records"}
+          {shown.length}{" "}
+          {filtered.length > 0 && `of ${rows.length} `}
+          {rows.length === 1 ? "record" : "records"}
         </span>
       </footer>
-    </>
+    </FilterContext>
   );
 }

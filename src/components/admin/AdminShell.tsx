@@ -36,6 +36,7 @@ import { openPhase, type SalePhase } from "@/lib/registration";
 import { AdminSearch } from "@/components/admin/AdminSearch";
 import Loader from "@/components/Loader";
 import type { SearchTarget } from "@/lib/adminSearch";
+import { clearGridFilters } from "@/lib/gridFilters";
 import { forgetAll } from "@/lib/remember";
 import { useDismiss } from "@/lib/useDismiss";
 import { watchTedxTable } from "@/lib/realtime";
@@ -310,6 +311,7 @@ export default function AdminShell({
       : panel?.items[0];
     if (!item && pageLoading) return;
     pendingTarget = null;
+    clearGridFilters();
     if (target.view || target.find) item?.onSelect();
     if (target.view || target.find) onFind?.(target.find ?? "");
   });
