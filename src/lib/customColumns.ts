@@ -46,25 +46,23 @@ export async function addCustomColumn(table: ColumnTable, label: string) {
   await writeColumns([...columns, { key, label: label.trim(), table }]);
 }
 
-async function removeCustomColumn(table: ColumnTable, key: string) {
-  const columns = await readColumns();
-  await writeColumns(
-    columns.filter(
-      (column) =>
-        column.key !== key || (column.table ?? "registrations") !== table,
-    ),
-  );
-}
-
 export async function deleteCustomColumn(
   table: ColumnTable,
   column: CustomColumn,
   onChange: () => Promise<void>,
 ) {
-  if (!window.confirm(`Delete the ${column.label} column from this table?`))
+  if (
+    !window.confirm(
+      `Delete the ${column.label} column and erase everything typed in it? This cannot be undone.`,
+    )
+  )
     return;
   try {
-    await removeCustomColumn(table, column.key);
+    const { error } = await tedxSchema().rpc("delete_custom_column", {
+      column_table: table,
+      column_key: column.key,
+    });
+    if (error) throw new Error(error.message);
     await onChange();
     toast.success(`${column.label} deleted`);
   } catch (cause) {
