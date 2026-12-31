@@ -47,6 +47,7 @@ type Attendee = {
   user_id: string | null;
   created_at: string;
   role: Role;
+  booked_by: string;
   version: number;
   name: string;
   email: string;
@@ -61,14 +62,25 @@ type Attendee = {
 
 type Staff = { user_id: string; email: string; role: Role };
 
+type Account = { user_id: string; full_name: string };
+
+type Registration = Omit<Attendee, "role" | "booked_by">;
+
 const people: { role: Role; label: string }[] = [
   { role: "participant", label: "Participants" },
   { role: "volunteer", label: "Volunteers" },
   { role: "admin", label: "Admins" },
 ];
 
-function withRoles(registrations: Omit<Attendee, "role">[], staff: Staff[]) {
-  const firstTicket = new Map<string, Omit<Attendee, "role">>();
+function withPeople(
+  registrations: Registration[],
+  staff: Staff[],
+  accounts: Account[],
+) {
+  const firstTicket = new Map<string, Registration>();
+  const names = new Map(
+    accounts.map((account) => [account.user_id, account.full_name]),
+  );
   for (const row of registrations) {
     if (!row.user_id || row.status !== "registered") continue;
     const first = firstTicket.get(row.user_id);
@@ -76,14 +88,18 @@ function withRoles(registrations: Omit<Attendee, "role">[], staff: Staff[]) {
       firstTicket.set(row.user_id, row);
   }
   return registrations.map((row): Attendee => {
+    const booked_by = row.user_id
+      ? names.get(row.user_id) || row.email
+      : "Added by the team";
     const first = row.user_id && firstTicket.get(row.user_id);
-    if (first && first.id !== row.id) return { ...row, role: "participant" };
+    if (first && first.id !== row.id)
+      return { ...row, booked_by, role: "participant" };
     const person = staff.find((item) =>
       row.user_id
         ? item.user_id === row.user_id
         : item.email.toLowerCase() === row.email.toLowerCase(),
     );
-    return { ...row, role: person?.role ?? "participant" };
+    return { ...row, booked_by, role: person?.role ?? "participant" };
   });
 }
 
@@ -131,24 +147,26 @@ export default function AdminAttendees() {
         .maybeSingle();
       setRole(remember("attendees.role", profile?.role ?? ""));
     }
-    const [rowsResult, staffResult, settingsResult] = await Promise.all([
-      tedxSchema()
-        .from("registrations")
-        .select(
-          "id,user_id,created_at,version,name,email,phone,status,food_pref,checked_in_at,ticket_code,custom,ticket_type:ticket_types(label)",
-        )
-        .order("name")
-        .limit(1000),
-      tedxSchema()
-        .from("profiles")
-        .select("user_id,email,role")
-        .in("role", ["volunteer", "admin"]),
-      tedxSchema()
-        .from("settings")
-        .select("custom_columns")
-        .eq("singleton", true)
-        .single(),
-    ]);
+    const [rowsResult, staffResult, accountsResult, settingsResult] =
+      await Promise.all([
+        tedxSchema()
+          .from("registrations")
+          .select(
+            "id,user_id,created_at,version,name,email,phone,status,food_pref,checked_in_at,ticket_code,custom,ticket_type:ticket_types(label)",
+          )
+          .order("name")
+          .limit(1000),
+        tedxSchema()
+          .from("profiles")
+          .select("user_id,email,role")
+          .in("role", ["volunteer", "admin"]),
+        tedxSchema().from("profiles").select("user_id,full_name"),
+        tedxSchema()
+          .from("settings")
+          .select("custom_columns")
+          .eq("singleton", true)
+          .single(),
+      ]);
     setLoading(false);
     const error = rowsResult.error ?? settingsResult.error;
     if (error) setMessage(error.message);
@@ -156,9 +174,10 @@ export default function AdminAttendees() {
       setRows(
         remember(
           "attendees.rows",
-          withRoles(
-            (rowsResult.data ?? []) as unknown as Attendee[],
+          withPeople(
+            (rowsResult.data ?? []) as unknown as Registration[],
             (staffResult.data ?? []) as Staff[],
+            (accountsResult.data ?? []) as Account[],
           ),
         ),
       );
@@ -246,6 +265,13 @@ export default function AdminAttendees() {
       type: "text",
       width: 250,
       value: (row) => row.email,
+    },
+    {
+      key: "booked_by",
+      label: "booked_by",
+      type: "text",
+      width: 200,
+      value: (row) => row.booked_by,
     },
     {
       key: "role",
