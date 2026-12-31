@@ -33,6 +33,10 @@ export function openPhase(phases: SalePhase[], now = Date.now()) {
     .sort((a, b) => Date.parse(b.opens_at) - Date.parse(a.opens_at))[0];
 }
 
+export function noPriceText(salesClosed: boolean) {
+  return salesClosed ? "Ticket sales closed" : "Price coming soon";
+}
+
 export async function compressUpload(file: File) {
   if (!file.type.startsWith("image/")) throw new Error("Choose an image file");
   if (file.size <= 512000) return file;

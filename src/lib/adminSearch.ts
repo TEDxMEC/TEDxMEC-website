@@ -67,7 +67,7 @@ const places: {
     words: "options configuration config preferences setup manage edit change",
     views: {
       General:
-        "event name title venue place location address hall date time day when where starts schedule capacity seats maximum hold minutes reservation timer upi payee payment bank gpay phonepe paytm qr image certificates release",
+        "event name title venue place location address hall date time day when where starts schedule capacity seats maximum hold minutes reservation timer upi payee payment bank gpay phonepe paytm qr image tickets certificates release",
       "Sale phases":
         "sales selling open opening close closing start stop end dates early bird discount offer round batch force closed limit registration booking",
       "Ticket types":

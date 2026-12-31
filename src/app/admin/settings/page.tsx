@@ -5,6 +5,7 @@ import {
   LuCalendarClock,
   LuSettings,
   LuTicket,
+  LuTrash2,
 } from "react-icons/lu";
 import { Checkbox } from "@/components/Checkbox";
 import { FileField } from "@/components/FileField";
@@ -25,6 +26,7 @@ import {
   AdminRow,
   adminButton,
   adminCard,
+  adminDangerButton,
   adminInput,
   adminSecondaryButton,
   adminTextarea,
@@ -39,6 +41,7 @@ type Settings = {
   upi_id: string | null;
   payee_name: string | null;
   payment_qr_path: string | null;
+  tickets_release_at: string | null;
   certificates_release_at: string | null;
   max_tickets: number;
 };
@@ -83,7 +86,7 @@ export default function AdminSettings() {
       db
         .from("settings")
         .select(
-          "event_name,venue,starts_at,capacity,hold_minutes,upi_id,payee_name,payment_qr_path,certificates_release_at,max_tickets",
+          "event_name,venue,starts_at,capacity,hold_minutes,upi_id,payee_name,payment_qr_path,tickets_release_at,certificates_release_at,max_tickets",
         )
         .eq("singleton", true)
         .single(),
@@ -152,6 +155,7 @@ export default function AdminSettings() {
         upi_id: settings.upi_id || null,
         payee_name: settings.payee_name || null,
         payment_qr_path: settings.payment_qr_path || null,
+        tickets_release_at: settings.tickets_release_at || null,
         certificates_release_at: settings.certificates_release_at || null,
       })
       .eq("singleton", true);
@@ -281,10 +285,31 @@ export default function AdminSettings() {
       });
   }
 
+  async function deletePhase(phase: SalePhase) {
+    if (
+      !window.confirm(
+        `Delete ${phase.name} and its ticket prices? Tickets already booked in it stay. This cannot be undone.`,
+      )
+    )
+      return;
+    setBusy(true);
+    const { error } = await tedxSchema().rpc("delete_sale_phase", {
+      phase: phase.id,
+    });
+    if (!error) await refresh();
+    setBusy(false);
+    toast.result(error, `${phase.name} deleted`, "Sale phase not deleted");
+  }
+
   async function savePhase(phase: SalePhase) {
+    if (new Date(phase.closes_at) <= new Date(phase.opens_at))
+      return void toast.error("The closing time must be after the opening time");
     const { error } = await tedxSchema()
       .from("sale_phases")
       .update({
+        name: phase.name,
+        opens_at: phase.opens_at,
+        closes_at: phase.closes_at,
         max_limit: phase.max_limit,
         force_closed: phase.force_closed,
       })
@@ -299,6 +324,7 @@ export default function AdminSettings() {
   }
 
   function editPhase(id: string, changes: Partial<SalePhase>) {
+    edited.current = true;
     setPhases(
       phases.map((item) => (item.id === id ? { ...item, ...changes } : item)),
     );
@@ -386,6 +412,19 @@ export default function AdminSettings() {
                     onChange={(starts_at) => editSettings({ starts_at })}
                     optional
                     value={settings.starts_at}
+                  />
+                </AdminRow>
+                <AdminRow
+                  hint="QR tickets stay hidden until this time. Leave empty to keep them hidden"
+                  label="Ticket release"
+                >
+                  <AdminDatePicker
+                    label="Ticket release"
+                    onChange={(tickets_release_at) =>
+                      editSettings({ tickets_release_at })
+                    }
+                    optional
+                    value={settings.tickets_release_at}
                   />
                 </AdminRow>
                 <AdminRow label="Certificate release">
@@ -501,17 +540,40 @@ export default function AdminSettings() {
                   }}
                 >
                   <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
-                    <div>
-                      <h2 className="font-medium">{phase.name}</h2>
-                      <p className="mt-0.5 text-xs text-fg-muted">
-                        {new Date(phase.opens_at).toLocaleString()} to{" "}
-                        {new Date(phase.closes_at).toLocaleString()}
-                      </p>
-                    </div>
+                    <h2 className="font-medium">{phase.name}</h2>
                     {phase.force_closed && (
                       <AdminBadge tone="warning">Closed</AdminBadge>
                     )}
                   </div>
+                  <AdminRow label="Name">
+                    <input
+                      className={adminInput}
+                      onChange={(event) =>
+                        editPhase(phase.id, { name: event.target.value })
+                      }
+                      required
+                      value={phase.name}
+                    />
+                  </AdminRow>
+                  <AdminRow label="Opens">
+                    <AdminDatePicker
+                      label={`${phase.name} opens`}
+                      onChange={(opens_at) =>
+                        opens_at && editPhase(phase.id, { opens_at })
+                      }
+                      value={phase.opens_at}
+                    />
+                  </AdminRow>
+                  <AdminRow label="Closes">
+                    <AdminDatePicker
+                      after={phase.opens_at}
+                      label={`${phase.name} closes`}
+                      onChange={(closes_at) =>
+                        closes_at && editPhase(phase.id, { closes_at })
+                      }
+                      value={phase.closes_at}
+                    />
+                  </AdminRow>
                   <AdminRow label="Maximum registrations">
                     <input
                       className={adminInput}
@@ -538,7 +600,16 @@ export default function AdminSettings() {
                       }
                     />
                   </AdminRow>
-                  <footer className="flex justify-end border-t border-line px-5 py-3">
+                  <footer className="flex justify-between gap-3 border-t border-line px-5 py-3">
+                    <button
+                      className={adminDangerButton}
+                      disabled={busy}
+                      onClick={() => void deletePhase(phase)}
+                      type="button"
+                    >
+                      <LuTrash2 aria-hidden="true" size={14} />
+                      Delete phase
+                    </button>
                     <button className={adminSecondaryButton}>Save phase</button>
                   </footer>
                 </form>

@@ -7,13 +7,13 @@ import {
   LuSparkles,
   LuTicket,
 } from "react-icons/lu";
-import { openPhase } from "@/lib/registration";
+import { noPriceText, openPhase } from "@/lib/registration";
 import { useTickets } from "@/lib/useTickets";
 
 const icons = [LuGraduationCap, LuSparkles, LuBriefcase, LuTicket];
 
 export default function About() {
-  const { tickets, phases, loading, failed } = useTickets();
+  const { tickets, phases, salesClosed, loading, failed } = useTickets();
   const phase = openPhase(phases);
 
   return (
@@ -51,7 +51,7 @@ export default function About() {
               </h3>
               <p className="mb-7 leading-10 text-[#b3b3ba]">
                 {price === undefined ? (
-                  "Price coming soon"
+                  noPriceText(salesClosed)
                 ) : (
                   <>
                     <strong className="text-[38px] tracking-[-1px] text-white">

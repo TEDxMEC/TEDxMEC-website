@@ -7,6 +7,7 @@ export type Pass = {
   email: string;
   status: string;
   ticket_code: string | null;
+  tickets_release_at: string | null;
   ticket_label: string;
   event_name: string;
   starts_at: string | null;
@@ -62,6 +63,19 @@ function createCanvas(width: number, height: number) {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("The image could not be created");
   return { canvas, context };
+}
+
+export function releaseText(pass: Pass) {
+  if (!pass.tickets_release_at)
+    return "Your QR code will appear here before the event";
+  const time = new Date(pass.tickets_release_at).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `Your QR code will appear here on ${time}`;
 }
 
 export function ticketQr(code: string) {

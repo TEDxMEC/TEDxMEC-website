@@ -21,6 +21,7 @@ import type { User } from "@supabase/supabase-js";
 import { Checkbox } from "@/components/Checkbox";
 import { toast } from "@/lib/toast";
 import { GoogleSignIn } from "@/components/PortalShell";
+import { Avatar } from "@/components/account/Avatar";
 import { CertificatesDialog } from "@/components/account/CertificatesDialog";
 import { TicketsDialog } from "@/components/account/TicketsDialog";
 import { AdminBadge, adminButton } from "@/components/admin/AdminPrimitives";
@@ -152,7 +153,8 @@ export default function AdminShell({
     passes: Pass[] | null;
   } | null>(null);
   const mine = loaded?.owner === user?.id ? loaded : null;
-  const tickets = mine?.passes?.filter((pass) => pass.ticket_code) ?? [];
+  const tickets =
+    mine?.passes?.filter((pass) => pass.status === "registered") ?? [];
   const certificates =
     mine?.passes?.filter((pass) => pass.certificate_ready) ?? [];
   const accountButton = useRef<HTMLButtonElement>(null);
@@ -273,9 +275,17 @@ export default function AdminShell({
   function toggleAccount(owner: string) {
     if (accountOpen === "menu") return setAccountOpen(null);
     setAccountOpen("menu");
-    loadPasses()
+    void refreshPasses(owner);
+  }
+
+  function refreshPasses(owner: string) {
+    return loadPasses()
       .then((passes) => setLoaded({ owner, passes }))
-      .catch(() => setLoaded({ owner, passes: null }));
+      .catch(() =>
+        setLoaded((current) =>
+          current?.owner === owner ? current : { owner, passes: null },
+        ),
+      );
   }
 
   async function signOut() {
@@ -397,11 +407,11 @@ export default function AdminShell({
               <button
                 aria-expanded={accountOpen === "menu"}
                 aria-label="Account"
-                className="grid h-[30px] w-[30px] place-items-center rounded-full bg-fg text-xs font-semibold text-studio transition-colors hover:bg-fg-light active:bg-fg-muted"
+                className="grid size-[30px] place-items-center overflow-hidden rounded-full bg-maroon text-xs font-semibold text-white ring-tedx transition hover:bg-maroon-hover hover:ring-2 active:bg-maroon-pressed active:ring-maroon"
                 onClick={() => toggleAccount(user.id)}
                 ref={accountButton}
               >
-                {user.email?.slice(0, 1).toUpperCase() ?? "T"}
+                <Avatar size={30} user={user} />
               </button>
               {accountOpen === "menu" && (
                 <div
@@ -561,8 +571,12 @@ export default function AdminShell({
         </nav>
       )}
 
-      {accountOpen === "tickets" && (
-        <TicketsDialog onClose={() => setAccountOpen(null)} passes={tickets} />
+      {user && accountOpen === "tickets" && (
+        <TicketsDialog
+          onClose={() => setAccountOpen(null)}
+          onRefresh={() => refreshPasses(user.id)}
+          passes={tickets}
+        />
       )}
       {accountOpen === "certificates" && (
         <CertificatesDialog

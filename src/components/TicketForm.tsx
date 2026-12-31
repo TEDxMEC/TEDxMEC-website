@@ -3,7 +3,7 @@ import { Checkbox } from "@/components/Checkbox";
 import { Dropdown } from "@/components/Dropdown";
 import { FileField } from "@/components/FileField";
 import { input, inputLook, labelText } from "@/components/styles";
-import type { TicketType } from "@/lib/registration";
+import { noPriceText, type TicketType } from "@/lib/registration";
 
 export type Person = {
   key: number;
@@ -22,6 +22,7 @@ export function TypeTiles({
   tickets,
   chosen,
   locked = false,
+  salesClosed,
   priceOf,
   onChoose,
 }: {
@@ -30,6 +31,7 @@ export function TypeTiles({
   tickets: TicketType[];
   chosen?: string;
   locked?: boolean;
+  salesClosed: boolean;
   priceOf: (ticket: TicketType) => number | undefined;
   onChoose: (id: string) => void;
 }) {
@@ -55,7 +57,7 @@ export function TypeTiles({
             <strong className="text-[20px]">{ticket.label}</strong>
             <span className="font-bold text-rose">
               {price === undefined
-                ? "Price coming soon"
+                ? noPriceText(salesClosed)
                 : `₹${Number(price)}`}
             </span>
           </label>
@@ -71,6 +73,7 @@ export function TicketForm({
   tickets,
   ticket,
   locked,
+  salesClosed,
   priceOf,
   onChange,
   onRemove,
@@ -80,6 +83,7 @@ export function TicketForm({
   tickets: TicketType[];
   ticket: TicketType;
   locked: boolean;
+  salesClosed: boolean;
   priceOf: (ticket: TicketType) => number | undefined;
   onChange: (changes: Partial<Person>) => void;
   onRemove?: () => void;
@@ -113,6 +117,7 @@ export function TicketForm({
           onChange({ ticketId, details: {}, idCard: null })
         }
         priceOf={priceOf}
+        salesClosed={salesClosed}
         tickets={tickets}
       />
       <label className={labelText}>

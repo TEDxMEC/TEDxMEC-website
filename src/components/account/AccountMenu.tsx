@@ -1,11 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { toast } from "@/lib/toast";
+import { Avatar, accountName } from "@/components/account/Avatar";
 import { CertificatesDialog } from "@/components/account/CertificatesDialog";
 import { TicketsDialog } from "@/components/account/TicketsDialog";
 import { loadPasses, onTicketEvents, type Pass } from "@/lib/passes";
@@ -24,7 +24,6 @@ function Account({ user }: { user: User }) {
   );
   const [openId, setOpenId] = useState<string>();
   const [canOpenAdmin, setCanOpenAdmin] = useState(false);
-  const [brokenPhoto, setBrokenPhoto] = useState(false);
   const [message, setMessage] = useState("");
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -76,13 +75,8 @@ function Account({ user }: { user: User }) {
     toast.result(error, "Signed out", "Sign out failed");
   }
 
-  const name = String(
-    user.user_metadata.full_name ?? user.user_metadata.name ?? user.email ?? "",
-  );
-  const photo = String(
-    user.user_metadata.avatar_url ?? user.user_metadata.picture ?? "",
-  );
-  const tickets = passes.filter((pass) => pass.ticket_code);
+  const name = accountName(user);
+  const tickets = passes.filter((pass) => pass.status === "registered");
   const certificates = passes.filter((pass) => pass.certificate_ready);
   const refundDue = passes.some((pass) => pass.status === "refund_due");
 
@@ -99,20 +93,7 @@ function Account({ user }: { user: User }) {
         ref={button}
         type="button"
       >
-        {photo.startsWith("https://") && !brokenPhoto ? (
-          <Image
-            alt=""
-            className="size-full object-cover"
-            height={48}
-            onError={() => setBrokenPhoto(true)}
-            referrerPolicy="no-referrer"
-            src={photo}
-            unoptimized
-            width={48}
-          />
-        ) : (
-          name.slice(0, 1).toUpperCase()
-        )}
+        <Avatar size={48} user={user} />
       </button>
       {open === "menu" && (
         <div
@@ -176,6 +157,7 @@ function Account({ user }: { user: User }) {
       {open === "tickets" && (
         <TicketsDialog
           onClose={() => setOpen(null)}
+          onRefresh={refresh}
           openId={openId}
           passes={tickets}
         />

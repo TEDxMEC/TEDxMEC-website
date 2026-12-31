@@ -35,6 +35,7 @@ import {
   openPhase,
   type TicketType,
 } from "@/lib/registration";
+import { watchTedxTable } from "@/lib/realtime";
 import { useTickets } from "@/lib/useTickets";
 import { supabaseBrowser, tedxSchema } from "@/lib/supabase/browser";
 
@@ -127,6 +128,7 @@ export default function RegistrationFlow() {
   const {
     tickets,
     phases,
+    salesClosed,
     loading: ticketsLoading,
     failed: ticketsFailed,
   } = useTickets(Boolean(hold));
@@ -233,6 +235,17 @@ export default function RegistrationFlow() {
       active = false;
     };
   }, [userId, searchParams]);
+
+  const hasTicket = passes.some((pass) => pass.status === "registered");
+
+  useEffect(() => {
+    if (!hasTicket) return;
+    return watchTedxTable("sale_signal", () =>
+      loadPasses()
+        .then(setPasses)
+        .catch(() => undefined),
+    );
+  }, [hasTicket]);
 
   useEffect(() => {
     if (people[0].ticketId)
@@ -406,7 +419,7 @@ export default function RegistrationFlow() {
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (result === "registered")
       toast.success(count > 1 ? `${count} tickets booked` : "Ticket booked", {
-        description: count > 1 ? "They are ready." : "It is ready.",
+        description: "You can see it under My ticket.",
         action: { label: "View", onClick: () => showTickets(firstNew) },
       });
     else
@@ -460,8 +473,12 @@ export default function RegistrationFlow() {
                   <strong className="text-[20px]">{pass.name}</strong>
                   <span className="text-mist">{pass.ticket_label}</span>
                   <span className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px]">
-                    <span className="text-ash">{pass.ticket_code}</span>
-                    <span className="text-rose">View QR</span>
+                    <span className="text-ash">
+                      {pass.ticket_code ?? "QR code comes later"}
+                    </span>
+                    <span className="text-rose">
+                      {pass.ticket_code ? "View QR" : "View ticket"}
+                    </span>
                   </span>
                 </span>
               </button>
@@ -566,6 +583,7 @@ export default function RegistrationFlow() {
             }
             person={person}
             priceOf={priceOf}
+            salesClosed={salesClosed}
             ticket={ticketOf(person)}
             tickets={tickets}
           />
@@ -587,7 +605,11 @@ export default function RegistrationFlow() {
         )}
         {paying && payment()}
         {!paying && total === undefined && (
-          <p className="my-4">Registration isn’t open yet.</p>
+          <p className="my-4">
+            {salesClosed
+              ? "Ticket sales are closed."
+              : "Registration isn’t open yet."}
+          </p>
         )}
         {!paying && total !== undefined && (
           <p className="flex items-baseline justify-between gap-4 border-t border-edge pt-4">
@@ -647,6 +669,7 @@ export default function RegistrationFlow() {
             legend="I am"
             onChoose={(ticketId) => changePerson(people[0].key, { ticketId })}
             priceOf={priceOf}
+            salesClosed={salesClosed}
             tickets={tickets}
           />
           <div className={card}>
