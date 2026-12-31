@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import {
   LuBan,
@@ -92,6 +93,46 @@ function matchesView(row: Registration, view: string) {
   if (view === "Checked in") return Boolean(row.checked_in_at);
   if (view === "Payment mismatch") return row.payment_check === "mismatch";
   return row.status === view.toLowerCase().replaceAll(" ", "_");
+}
+
+function PaymentScreenshot({ path }: { path: string }) {
+  const [url, setUrl] = useState("");
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void supabaseBrowser()
+      .storage.from("tedx-receipts")
+      .createSignedUrl(path, 60)
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setFailed(true);
+        else setUrl(data.signedUrl);
+      });
+    return () => {
+      active = false;
+    };
+  }, [path]);
+
+  return (
+    <div className="grid min-h-40 shrink-0 place-items-center border-t border-line px-5 py-4 text-fg-muted">
+      {failed ? (
+        <p role="alert">The payment screenshot could not be loaded.</p>
+      ) : url ? (
+        <Image
+          alt="Payment screenshot"
+          className="h-auto max-h-[70dvh] w-auto max-w-full rounded-md"
+          height={800}
+          onError={() => setFailed(true)}
+          src={url}
+          unoptimized
+          width={600}
+        />
+      ) : (
+        <p role="status">Loading payment screenshot…</p>
+      )}
+    </div>
+  );
 }
 
 export default function AdminSheet() {
@@ -451,6 +492,12 @@ export default function AdminSheet() {
           <AdminRow label="Payment review">
             {paymentSelect(openRow, adminInput)}
           </AdminRow>
+          {openRow.receipt_path && (
+            <PaymentScreenshot
+              key={openRow.receipt_path}
+              path={openRow.receipt_path}
+            />
+          )}
           <div className="flex flex-wrap gap-2 border-y border-line px-5 py-4">
             {openRow.receipt_path && (
               <button
