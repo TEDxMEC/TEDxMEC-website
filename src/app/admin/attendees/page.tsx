@@ -245,7 +245,7 @@ export default function AdminAttendees() {
   const visible = groupRows.filter(
     (row) =>
       matchesView(row, view) &&
-      `${row.name} ${row.email} ${row.ticket_type?.label ?? ""}`
+      `${row.name} ${row.email} ${row.ticket_type?.label ?? ""} ${row.ticket_code ?? ""}`
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
@@ -296,6 +296,13 @@ export default function AdminAttendees() {
       type: "type",
       width: 150,
       value: (row) => row.ticket_type?.label,
+    },
+    {
+      key: "ticket_code",
+      label: "ticket_code",
+      type: "text",
+      width: 150,
+      value: (row) => row.ticket_code,
     },
     {
       key: "food",

@@ -419,7 +419,7 @@ export default function RegistrationFlow() {
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (result === "registered")
       toast.success(count > 1 ? `${count} tickets booked` : "Ticket booked", {
-        description: "You can see it under My ticket.",
+        description: "Your QR code will be ready before the event.",
         action: { label: "View", onClick: () => showTickets(firstNew) },
       });
     else

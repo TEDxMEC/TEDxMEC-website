@@ -307,6 +307,13 @@ export default function AdminSheet() {
       value: (row) => row.ticket_type?.label,
     },
     {
+      key: "ticket_code",
+      label: "ticket_code",
+      type: "text",
+      width: 150,
+      value: (row) => row.ticket_code,
+    },
+    {
       key: "status",
       label: "status",
       type: "enum",
@@ -372,6 +379,7 @@ export default function AdminSheet() {
         ["Email", openRow.email],
         ["Phone", openRow.phone],
         ["Ticket type", openRow.ticket_type?.label],
+        ["Ticket code", openRow.ticket_code],
         ["Food preference", openRow.food_pref],
         ["Fasting", openRow.fasting ? "Yes" : "No"],
         [

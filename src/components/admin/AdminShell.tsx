@@ -421,14 +421,15 @@ export default function AdminShell({
                   <p className="truncate border-b border-line px-2 py-2 text-xs text-fg-light">
                     {user.email}
                   </p>
-                  <button
-                    className={accountItem}
-                    disabled={!mine?.passes}
-                    onClick={() => setAccountOpen("tickets")}
-                  >
-                    <LuTicket aria-hidden="true" size={14} />
-                    {tickets.length > 1 ? "My tickets" : "My ticket"}
-                  </button>
+                  {tickets.some((pass) => pass.ticket_code) && (
+                    <button
+                      className={accountItem}
+                      onClick={() => setAccountOpen("tickets")}
+                    >
+                      <LuTicket aria-hidden="true" size={14} />
+                      {tickets.length > 1 ? "My tickets" : "My ticket"}
+                    </button>
+                  )}
                   {certificates.length > 0 && (
                     <button
                       className={accountItem}

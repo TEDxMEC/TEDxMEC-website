@@ -116,16 +116,18 @@ function Account({ user }: { user: User }) {
               Admin panel
             </Link>
           )}
-          <button
-            className={menuItem}
-            onClick={() => {
-              setOpenId(undefined);
-              setOpen("tickets");
-            }}
-            type="button"
-          >
-            {tickets.length > 1 ? "My tickets" : "My ticket"}
-          </button>
+          {tickets.some((pass) => pass.ticket_code) && (
+            <button
+              className={menuItem}
+              onClick={() => {
+                setOpenId(undefined);
+                setOpen("tickets");
+              }}
+              type="button"
+            >
+              {tickets.length > 1 ? "My tickets" : "My ticket"}
+            </button>
+          )}
           {certificates.length > 0 && (
             <button
               className={menuItem}
