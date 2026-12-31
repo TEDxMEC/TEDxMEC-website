@@ -416,10 +416,10 @@ export default function AdminSettings() {
                 </AdminRow>
                 <AdminRow
                   hint="QR tickets stay hidden until this time. Leave empty to keep them hidden"
-                  label="Ticket release"
+                  label="QR Ticket release"
                 >
                   <AdminDatePicker
-                    label="Ticket release"
+                    label="QR Ticket release"
                     onChange={(tickets_release_at) =>
                       editSettings({ tickets_release_at })
                     }

@@ -14,7 +14,7 @@ import { toast } from "@/lib/toast";
 import { FileField } from "@/components/FileField";
 import { GoogleSignIn, PortalShell } from "@/components/PortalShell";
 import {
-  input,
+  // input,
   labelText,
   primaryButton,
   secondaryButton,
@@ -573,14 +573,14 @@ export default function RegistrationFlow() {
             required
           />
         </label>
-        <label className={labelText}>
+        {/* <label className={labelText}>
           UTR (optional)
           <input
             className={input}
             onChange={(event) => setUtr(event.target.value)}
             value={utr}
           />
-        </label>
+        </label> */}
       </>
     );
   }
