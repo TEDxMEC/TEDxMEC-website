@@ -17,25 +17,12 @@ const places: {
   href: string;
   words: string;
   views?: Record<string, string>;
+  adminViews?: Record<string, string>;
 }[] = [
   {
     href: "/admin/",
     words:
       "home main start overview summary stats statistics analytics numbers totals count graph chart report insights progress live food seats left remaining",
-  },
-  {
-    href: "/admin/sheet/",
-    words:
-      "registered registers signups bookings orders entries records people sheet spreadsheet excel table rows data list students buyers customers payments paid money amount utr transaction receipt screenshot proof phone email contact walk-in walkin export csv download add new",
-    views: {
-      Registered: "confirmed paid successful complete booked valid",
-      "Checked in": "arrived entered present inside came",
-      "Payment mismatch":
-        "wrong incorrect payment verify unverified problem issue error fake suspicious fraud",
-      "Refund due": "refunds return money back owed repay",
-      Removed: "deleted cancelled canceled dropped withdrawn trash",
-      Blacklisted: "banned blocked blacklist spam denied",
-    },
   },
   {
     href: "/admin/scan/",
@@ -45,10 +32,20 @@ const places: {
   {
     href: "/admin/attendees/",
     words:
-      "attendance attending audience guests visitors people participants crowd list names food meal lunch diet veg vegetarian nonveg fasting check-in checkin phone contact export csv add new",
+      "registrations registered registers signups bookings orders entries records sheet spreadsheet excel table rows data list students buyers customers payments paid money amount utr transaction receipt screenshot proof attendance attending audience guests visitors people participants crowd names food meal lunch diet veg vegetarian nonveg fasting check-in checkin phone email contact walk-in walkin export csv download add new",
     views: {
       "Checked in": "arrived entered present inside came",
       "Not checked in": "absent missing pending waiting remaining noshow",
+    },
+    adminViews: {
+      Registered: "confirmed paid successful complete booked valid",
+      "Payment to check":
+        "unchecked unverified verify review pending payment waiting",
+      "Payment mismatch":
+        "wrong incorrect payment verify unverified problem issue error fake suspicious fraud",
+      "Refund due": "refunds return money back owed repay",
+      Removed: "deleted cancelled canceled dropped withdrawn trash",
+      Blacklisted: "banned blocked blacklist spam denied",
     },
   },
   {
@@ -152,6 +149,7 @@ function score(query: string[], label: string, words: string) {
 export function searchPlaces<Page extends { href: string; label: string }>(
   text: string,
   pages: Page[],
+  admin: boolean,
 ) {
   const query = queryWords(text);
   const all = pages.flatMap((page) => {
@@ -164,7 +162,10 @@ export function searchPlaces<Page extends { href: string; label: string }>(
         ...whole,
         total: whole.total && whole.total + 0.5,
       },
-      ...Object.entries(place?.views ?? {}).map(([view, words]) => ({
+      ...Object.entries({
+        ...place?.views,
+        ...(admin ? place?.adminViews : undefined),
+      }).map(([view, words]) => ({
         page,
         view: view as string | undefined,
         ...score(query, `${view} ${page.label}`, words),
@@ -252,7 +253,7 @@ async function loadPeople(
       key: row.id,
       name: row.name,
       detail: `${row.email} · ${row.status.replace("_", " ")}`,
-      href: admin ? "/admin/sheet/" : "/admin/attendees/",
+      href: "/admin/attendees/",
       find: row.email,
     })),
     ...(profiles?.data ?? []).map((row) => ({

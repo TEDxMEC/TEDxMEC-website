@@ -76,7 +76,7 @@ function Account({ user }: { user: User }) {
   }
 
   const name = accountName(user);
-  const tickets = passes.filter((pass) => pass.status === "registered");
+  const tickets = passes.filter((pass) => pass.ticket_code);
   const certificates = passes.filter((pass) => pass.certificate_ready);
   const refundDue = passes.some((pass) => pass.status === "refund_due");
 
@@ -116,7 +116,7 @@ function Account({ user }: { user: User }) {
               Admin panel
             </Link>
           )}
-          {tickets.some((pass) => pass.ticket_code) && (
+          {tickets.length > 0 && (
             <button
               className={menuItem}
               onClick={() => {
@@ -159,7 +159,6 @@ function Account({ user }: { user: User }) {
       {open === "tickets" && (
         <TicketsDialog
           onClose={() => setOpen(null)}
-          onRefresh={refresh}
           openId={openId}
           passes={tickets}
         />

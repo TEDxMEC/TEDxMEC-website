@@ -66,7 +66,7 @@ export function AdminSearch({
   }, [active]);
 
   const ready = canSearchPeople && found.text === query;
-  const places = searchPlaces(query, pages).map(({ page, view }) => ({
+  const places = searchPlaces(query, pages, admin).map(({ page, view }) => ({
     key: `${page.href}${view ?? ""}`,
     group: "Pages",
     icon: page.icon,

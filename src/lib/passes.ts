@@ -67,7 +67,7 @@ function createCanvas(width: number, height: number) {
 
 export function releaseText(pass: Pass) {
   if (!pass.tickets_release_at)
-    return "Your QR code will appear here before the event";
+    return "QR code comes before the event";
   const time = new Date(pass.tickets_release_at).toLocaleString("en-IN", {
     day: "numeric",
     month: "long",
@@ -75,7 +75,7 @@ export function releaseText(pass: Pass) {
     hour: "numeric",
     minute: "2-digit",
   });
-  return `Your QR code will appear here on ${time}`;
+  return `QR code comes on ${time}`;
 }
 
 export function ticketQr(code: string) {

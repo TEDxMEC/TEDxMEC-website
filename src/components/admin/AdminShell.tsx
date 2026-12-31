@@ -11,7 +11,6 @@ import {
   LuScrollText,
   LuSearch,
   LuSettings,
-  LuTable2,
   LuTicket,
   LuUserCog,
   LuUsers,
@@ -69,23 +68,16 @@ const navigation: {
     group: 0,
   },
   {
-    href: "/admin/sheet/",
-    label: "Registrations",
-    icon: LuTable2,
-    adminOnly: true,
-    group: 0,
+    href: "/admin/attendees/",
+    label: "Attendees",
+    icon: LuUsers,
+    adminOnly: false,
+    group: 1,
   },
   {
     href: "/admin/scan/",
     label: "Scan",
     icon: LuScanLine,
-    adminOnly: false,
-    group: 1,
-  },
-  {
-    href: "/admin/attendees/",
-    label: "Attendees",
-    icon: LuUsers,
     adminOnly: false,
     group: 1,
   },
@@ -153,8 +145,7 @@ export default function AdminShell({
     passes: Pass[] | null;
   } | null>(null);
   const mine = loaded?.owner === user?.id ? loaded : null;
-  const tickets =
-    mine?.passes?.filter((pass) => pass.status === "registered") ?? [];
+  const tickets = mine?.passes?.filter((pass) => pass.ticket_code) ?? [];
   const certificates =
     mine?.passes?.filter((pass) => pass.certificate_ready) ?? [];
   const accountButton = useRef<HTMLButtonElement>(null);
@@ -421,7 +412,7 @@ export default function AdminShell({
                   <p className="truncate border-b border-line px-2 py-2 text-xs text-fg-light">
                     {user.email}
                   </p>
-                  {tickets.some((pass) => pass.ticket_code) && (
+                  {tickets.length > 0 && (
                     <button
                       className={accountItem}
                       onClick={() => setAccountOpen("tickets")}
@@ -575,7 +566,6 @@ export default function AdminShell({
       {user && accountOpen === "tickets" && (
         <TicketsDialog
           onClose={() => setAccountOpen(null)}
-          onRefresh={() => refreshPasses(user.id)}
           passes={tickets}
         />
       )}

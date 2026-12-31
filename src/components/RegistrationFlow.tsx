@@ -27,6 +27,7 @@ import {
 import {
   announceTicket,
   loadPasses,
+  releaseText,
   showTickets,
   type Pass,
 } from "@/lib/passes";
@@ -58,6 +59,8 @@ type Upload = { path: string; checksum: string };
 
 const chosenTicket = "tedx-chosen-ticket";
 const draftKey = "tedx-draft";
+const ticketCard =
+  "flex h-full w-full overflow-hidden rounded-[10px] border border-edge-strong bg-card text-left";
 const card = "border border-edge-strong bg-card p-[26px] max-[520px]:p-5";
 
 function newPerson(key: number, ticketId = "", name = ""): Person {
@@ -408,7 +411,11 @@ export default function RegistrationFlow() {
     const result = data?.[0]?.registration_status ?? "registered";
     const firstNew = hold.seats[0].id;
     const count = people.length;
-    setPasses(await loadPasses().catch(() => passes));
+    const loaded = await loadPasses().catch(() => passes);
+    const hasQr = loaded.some(
+      (pass) => pass.id === firstNew && pass.ticket_code,
+    );
+    setPasses(loaded);
     setHold(null);
     setShowForm(false);
     setPeople([newPerson(1)]);
@@ -419,8 +426,12 @@ export default function RegistrationFlow() {
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (result === "registered")
       toast.success(count > 1 ? `${count} tickets booked` : "Ticket booked", {
-        description: "Your QR code will be ready before the event.",
-        action: { label: "View", onClick: () => showTickets(firstNew) },
+        description: hasQr
+          ? "Your QR code is ready."
+          : "Your QR code will be ready before the event.",
+        action: hasQr
+          ? { label: "View", onClick: () => showTickets(firstNew) }
+          : undefined,
       });
     else
       toast.warning("Registration not confirmed", {
@@ -452,17 +463,9 @@ export default function RegistrationFlow() {
     return (
       <section aria-label="Your tickets" className="my-7">
         <ul className="flex flex-wrap justify-center gap-4">
-          {booked.map((pass) => (
-            <li
-              className="w-full md:w-[calc((100%-16px)/2)] xl:w-[calc((100%-32px)/3)]"
-              key={pass.id}
-            >
-              <button
-                aria-label={`View ticket for ${pass.name}`}
-                className="group flex h-full w-full overflow-hidden rounded-[10px] border border-edge-strong bg-card text-left transition-[border-color,background-color] duration-150 hover:border-tedx hover:bg-[#221c1d] active:bg-[#0b0909]"
-                onClick={() => showTickets(pass.id)}
-                type="button"
-              >
+          {booked.map((pass) => {
+            const details = (
+              <>
                 <span className="relative grid w-20 shrink-0 place-items-center border-r-2 border-dashed border-page bg-[#b90020] py-5 text-center text-white before:absolute before:-top-2.5 before:-right-[11px] before:size-5 before:rounded-full before:bg-page after:absolute after:-right-[11px] after:-bottom-2.5 after:size-5 after:rounded-full after:bg-page">
                   <LuTicket aria-hidden="true" size={34} />
                 </span>
@@ -474,16 +477,35 @@ export default function RegistrationFlow() {
                   <span className="text-mist">{pass.ticket_label}</span>
                   <span className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px]">
                     <span className="text-ash">
-                      {pass.ticket_code ?? "QR code comes later"}
+                      {pass.ticket_code ?? releaseText(pass)}
                     </span>
-                    <span className="text-rose">
-                      {pass.ticket_code ? "View QR" : "View ticket"}
-                    </span>
+                    {pass.ticket_code && (
+                      <span className="text-rose">View QR</span>
+                    )}
                   </span>
                 </span>
-              </button>
-            </li>
-          ))}
+              </>
+            );
+            return (
+              <li
+                className="w-full md:w-[calc((100%-16px)/2)] xl:w-[calc((100%-32px)/3)]"
+                key={pass.id}
+              >
+                {pass.ticket_code ? (
+                  <button
+                    aria-label={`View ticket for ${pass.name}`}
+                    className={`${ticketCard} transition-[border-color,background-color] duration-150 hover:border-tedx hover:bg-[#221c1d] active:bg-[#0b0909]`}
+                    onClick={() => showTickets(pass.id)}
+                    type="button"
+                  >
+                    {details}
+                  </button>
+                ) : (
+                  <div className={ticketCard}>{details}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </section>
     );
