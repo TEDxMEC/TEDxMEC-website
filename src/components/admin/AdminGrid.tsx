@@ -130,7 +130,12 @@ export function exportCsv<Row>(
   const content = [
     columns.map((column) => column.label),
     ...filterRows(columns, rows, sharedFilters(name)).map((row) =>
-      columns.map((column) => column.value(row)),
+      columns.map((column) => {
+        const value = column.value(row);
+        return column.type === "timestamp" && value
+          ? new Date(value).toLocaleString("sv-SE")
+          : value;
+      }),
     ),
   ]
     .map((line) => line.map(csvCell).join(","))

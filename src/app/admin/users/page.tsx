@@ -25,6 +25,7 @@ import {
   deleteCustomColumn,
   type CustomColumn,
 } from "@/lib/customColumns";
+import { showTime } from "@/lib/showTime";
 import { AdminAddUser } from "@/components/admin/AdminAddUser";
 import { AdminColumns } from "@/components/admin/AdminColumns";
 import {
@@ -249,7 +250,7 @@ export default function AdminUsers() {
       type: "timestamp",
       width: 220,
       value: (row) => row.created_at,
-      cell: (row) => new Date(row.created_at).toLocaleString(),
+      cell: (row) => showTime(row.created_at),
     },
     notesColumn(notes, (row) => row.email.toLowerCase(), saveNote),
     ...customGridColumns<Profile>(

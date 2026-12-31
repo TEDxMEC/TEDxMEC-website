@@ -9,6 +9,7 @@ import { isRemembered, recall, remember } from "@/lib/remember";
 import { watchTedxTable } from "@/lib/realtime";
 import { searchRows } from "@/lib/gridFilters";
 import { useNotes } from "@/lib/useNotes";
+import { showTime } from "@/lib/showTime";
 import {
   AdminGrid,
   exportCsv,
@@ -78,6 +79,13 @@ function compare(field: string, before: unknown, after: unknown): Line[] {
   return lines;
 }
 
+function readable(value: string) {
+  return value.replace(
+    /"(\d{4}-\d\d-\d\dT\d\d:\d\d[^"]*)"/g,
+    (_, time: string) => `"${showTime(time)}"`,
+  );
+}
+
 function Changes({ entry }: { entry: AuditRow }) {
   const [showAll, setShowAll] = useState(false);
   const lines = compare("", entry.old_data ?? {}, entry.new_data ?? {});
@@ -118,7 +126,8 @@ function Changes({ entry }: { entry: AuditRow }) {
               {line.sign}
             </span>
             <span className="min-w-0 wrap-anywhere">
-              <span className="font-semibold">{line.field}</span>: {line.value}
+              <span className="font-semibold">{line.field}</span>:{" "}
+              {readable(line.value)}
             </span>
           </div>
         ))}
@@ -181,7 +190,7 @@ export default function AdminAudit() {
       type: "timestamp",
       width: 240,
       value: (row) => row.at,
-      cell: (row) => new Date(row.at).toLocaleString(),
+      cell: (row) => showTime(row.at),
     },
     {
       key: "action",

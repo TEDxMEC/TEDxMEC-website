@@ -13,6 +13,7 @@ import {
 import AdminShell from "@/components/admin/AdminShell";
 import { toast } from "@/lib/toast";
 import { tedxSchema } from "@/lib/supabase/browser";
+import { showTime } from "@/lib/showTime";
 import {
   adminButton,
   adminCard,
@@ -124,7 +125,7 @@ function Scanner() {
     const name = person.attendee_name;
     const description = `${name} · ${person.attendee_role}`;
     if (person.already) {
-      const time = new Date(person.checked_in_at).toLocaleString();
+      const time = showTime(person.checked_in_at);
       finish({ outcome: "already", name, detail: time });
       toast.warning("Already checked in", {
         id: "scan",

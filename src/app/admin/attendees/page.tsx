@@ -32,6 +32,7 @@ import {
   deleteCustomColumn,
   type CustomColumn,
 } from "@/lib/customColumns";
+import { showTime } from "@/lib/showTime";
 import { AdminColumns } from "@/components/admin/AdminColumns";
 import { AdminWalkIn } from "@/components/admin/AdminWalkIn";
 import {
@@ -407,7 +408,7 @@ export default function AdminAttendees() {
     type: "timestamp",
     width: 210,
     value: (row) => row.created_at,
-    cell: (row) => new Date(row.created_at).toLocaleString(),
+    cell: (row) => showTime(row.created_at),
   };
   const paymentColumns: GridColumn<Attendee>[] = [
     {
@@ -540,7 +541,7 @@ export default function AdminAttendees() {
             />
           )}
           {row.checked_in_at ? (
-            new Date(row.checked_in_at).toLocaleString()
+            showTime(row.checked_in_at)
           ) : (
             <span className="text-fg-muted">Not checked in</span>
           )}
@@ -585,11 +586,11 @@ export default function AdminAttendees() {
             ]
           : []),
         ["UTR", openRow.utr],
-        ["Registered at", new Date(openRow.created_at).toLocaleString()],
+        ["Registered at", showTime(openRow.created_at)],
         [
           "Checked in at",
           openRow.checked_in_at
-            ? new Date(openRow.checked_in_at).toLocaleString()
+            ? showTime(openRow.checked_in_at)
             : null,
         ],
       ]
