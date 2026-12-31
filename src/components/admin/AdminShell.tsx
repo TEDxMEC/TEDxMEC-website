@@ -2,11 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   LuAward,
   LuHouse,
   LuLogOut,
+  LuPanelLeftDashed,
   LuScanLine,
   LuScrollText,
   LuSearch,
@@ -111,6 +118,28 @@ const remembered: {
   salesOpen: boolean | null;
 } = { user: null, role: null, eventName: "TEDxMEC", salesOpen: null };
 
+const sidebarKey = "tedx-sidebar";
+const sidebarModes = [
+  { mode: "expanded", label: "Expanded" },
+  { mode: "collapsed", label: "Collapsed" },
+  { mode: "hover", label: "Expand on hover" },
+];
+
+function savedSidebar() {
+  const saved = localStorage.getItem(sidebarKey);
+  return sidebarModes.find(({ mode }) => mode === saved)?.mode ?? "hover";
+}
+
+function watchSidebar(update: () => void) {
+  window.addEventListener("storage", update);
+  return () => window.removeEventListener("storage", update);
+}
+
+function saveSidebar(mode: string) {
+  localStorage.setItem(sidebarKey, mode);
+  window.dispatchEvent(new Event("storage"));
+}
+
 let pendingTarget: SearchTarget | null = null;
 
 export const AdminContext = createContext<{
@@ -153,6 +182,22 @@ export default function AdminShell({
   const tickets = mine?.passes?.filter((pass) => pass.ticket_code) ?? [];
   const certificates =
     mine?.passes?.filter((pass) => pass.certificate_ready) ?? [];
+  const sidebar = useSyncExternalStore(
+    watchSidebar,
+    savedSidebar,
+    () => "hover",
+  );
+  const [sidebarMenu, setSidebarMenu] = useState(false);
+  const sidebarButton = useRef<HTMLButtonElement>(null);
+  const sidebarPopup = useRef<HTMLDivElement>(null);
+  const sidebarOpen =
+    sidebar === "expanded" || (sidebar === "hover" && sidebarMenu);
+  useDismiss({
+    open: sidebarMenu,
+    onClose: () => setSidebarMenu(false),
+    popup: sidebarPopup,
+    trigger: sidebarButton,
+  });
   const accountButton = useRef<HTMLButtonElement>(null);
   const accountMenu = useRef<HTMLDivElement>(null);
   useDismiss({
@@ -462,10 +507,12 @@ export default function AdminShell({
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {user && allowed && (
-          <div className="relative hidden w-12 shrink-0 md:block">
+          <div
+            className={`relative hidden shrink-0 transition-[width] duration-150 md:block ${sidebar === "expanded" ? "w-52" : "w-12"}`}
+          >
             <nav
               aria-label="Admin navigation"
-              className="group/rail absolute inset-y-0 left-0 z-40 flex w-12 flex-col gap-1 overflow-hidden border-r border-line bg-studio px-2 py-2 transition-[width] duration-150 hover:w-52 has-[:focus-visible]:w-52"
+              className={`group/rail absolute inset-y-0 left-0 z-40 flex flex-col gap-1 overflow-hidden border-r border-line bg-studio px-2 py-2 transition-[width] duration-150 ${sidebarOpen ? "w-52" : "w-12"} ${sidebar === "hover" ? "hover:w-52 has-[:focus-visible]:w-52" : ""}`}
             >
               {visibleNavigation.map((item, index) => {
                 const Icon = item.icon;
@@ -484,16 +531,67 @@ export default function AdminShell({
                       aria-current={active ? "page" : undefined}
                       className={`flex h-8 items-center gap-3 rounded-md px-[7px] transition-colors hover:bg-hover active:bg-pressed hover:text-fg ${active ? "bg-raised text-fg" : "text-fg-muted"}`}
                       href={item.href}
+                      title={sidebar === "collapsed" ? item.label : undefined}
                     >
-                      <Icon aria-hidden="true" size={18} strokeWidth={1.5} />
-                      <span className="whitespace-nowrap opacity-0 transition-opacity group-has-[:focus-visible]/rail:opacity-100 group-hover/rail:opacity-100">
+                      <Icon
+                        aria-hidden="true"
+                        className="shrink-0"
+                        size={18}
+                        strokeWidth={1.5}
+                      />
+                      <span
+                        className={`whitespace-nowrap transition-opacity ${sidebarOpen ? "" : "opacity-0"} ${sidebar === "hover" ? "group-has-[:focus-visible]/rail:opacity-100 group-hover/rail:opacity-100" : ""}`}
+                      >
                         {item.label}
                       </span>
                     </Link>
                   </div>
                 );
               })}
+              <button
+                aria-expanded={sidebarMenu}
+                aria-label="Sidebar control"
+                className={`mt-auto grid size-8 shrink-0 place-items-center rounded-md transition-colors hover:bg-hover active:bg-pressed hover:text-fg ${sidebarMenu ? "bg-raised text-fg" : "text-fg-muted"}`}
+                onClick={() => setSidebarMenu(!sidebarMenu)}
+                ref={sidebarButton}
+                title="Sidebar control"
+                type="button"
+              >
+                <LuPanelLeftDashed
+                  aria-hidden="true"
+                  size={18}
+                  strokeWidth={1.5}
+                />
+              </button>
             </nav>
+            {sidebarMenu && (
+              <div
+                className="absolute bottom-12 left-2 z-50 w-48 rounded-md border border-line-strong bg-raised p-1 shadow-2xl"
+                ref={sidebarPopup}
+              >
+                <p className="border-b border-line px-2 py-2 text-xs text-fg-light">
+                  Sidebar control
+                </p>
+                {sidebarModes.map(({ mode, label }) => (
+                  <button
+                    aria-pressed={sidebar === mode}
+                    className={accountItem}
+                    key={mode}
+                    onClick={() => {
+                      saveSidebar(mode);
+                      setSidebarMenu(false);
+                    }}
+                    type="button"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`mx-1 size-1.5 rounded-full ${sidebar === mode ? "bg-fg" : ""}`}
+                    />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
