@@ -45,6 +45,21 @@
     0 1px 2px rgb(0 0 0 / 0.3);
   --font-site: Arial, Helvetica, sans-serif;
   --animate-dots: dots 1.6s step-end infinite;
+  --animate-scan: scan 2.2s ease-in-out infinite alternate;
+  --animate-pop: pop 0.2s ease-out;
+
+  @keyframes scan {
+    to {
+      top: 100%;
+    }
+  }
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+  }
 
   @keyframes dots {
     0% {
