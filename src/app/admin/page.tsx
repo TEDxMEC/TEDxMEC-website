@@ -76,7 +76,7 @@ function Stat({
     return <div className="flex items-center gap-4">{details}</div>;
   return (
     <button
-      className="-m-2 flex items-center gap-4 rounded-lg p-2 text-left transition-colors hover:bg-hover active:bg-pressed"
+      className="m-1 flex items-center gap-4 rounded-lg p-2 text-left transition-colors hover:bg-hover active:bg-pressed"
       onClick={() => openTarget({ href, view })}
       type="button"
     >
@@ -145,7 +145,8 @@ export default function AdminHome() {
     const [registrations, seats, config] = await Promise.all([
       db
         .from("registrations")
-        .select("status,payment_check,checked_in_at,food_pref,created_at"),
+        .select("status,payment_check,checked_in_at,food_pref,created_at")
+        .neq("status", "started"),
       db.rpc("seats_left"),
       db.rpc("public_sale_config"),
     ]);
@@ -200,7 +201,7 @@ export default function AdminHome() {
                 <p className="mt-2 text-[15px] text-fg-light">
                   Registrations and check-ins, updated live
                 </p>
-                <div className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+                <div className="mt-8 grid gap-4 sm:grid-cols-2">
                   <Stat
                     icon={LuTicket}
                     href="/admin/attendees/"

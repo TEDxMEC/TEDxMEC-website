@@ -259,6 +259,7 @@ export default function AdminAttendees() {
         tedxSchema()
           .from("registrations")
           .select(admin ? `${checkInFields},${paymentFields}` : checkInFields)
+          .neq("status", "started")
           .order(admin ? "created_at" : "name", { ascending: !admin })
           .limit(1000),
         tedxSchema()

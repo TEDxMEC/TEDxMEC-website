@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
+  LuEraser,
   LuTicket,
   LuTicketPlus,
   LuUserPlus,
@@ -439,6 +440,36 @@ export default function RegistrationFlow() {
       });
   }
 
+  async function clearForm() {
+    if (busy) return;
+    if (
+      hold &&
+      !window.confirm(
+        "Clear the form and give up your held seats? Don’t do this if you have already paid.",
+      )
+    )
+      return;
+    setBusy(true);
+    const { error } = hold
+      ? await tedxSchema().rpc("release_seats")
+      : { error: null };
+    setBusy(false);
+    if (error) {
+      toast.error("Form not cleared", { description: error.message });
+      return;
+    }
+    uploads.current.clear();
+    setHold(null);
+    setChanging(false);
+    setReceipt(null);
+    setUtr("");
+    setMessage("");
+    setPeople([
+      newPerson(Math.max(...people.map((person) => person.key)) + 1),
+    ]);
+    toast.success("Form cleared");
+  }
+
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -664,6 +695,15 @@ export default function RegistrationFlow() {
               Change tickets
             </button>
           )}
+          <button
+            className={secondaryButton}
+            disabled={busy}
+            onClick={() => void clearForm()}
+            type="button"
+          >
+            <LuEraser aria-hidden="true" size={18} />
+            Clear form
+          </button>
         </div>
       </form>
     );

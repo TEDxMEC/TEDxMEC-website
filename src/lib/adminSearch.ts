@@ -222,6 +222,7 @@ async function loadPeople(
     db
       .from("registrations")
       .select("id,name,email,status")
+      .neq("status", "started")
       .or(matches(
           text === null
             ? ["email"]
