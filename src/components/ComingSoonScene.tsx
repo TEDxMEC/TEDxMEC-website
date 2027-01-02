@@ -2,6 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import comingSoon from "@/assets/coming-soon.webp";
+import wordmark from "@/assets/wordmark.png";
 
 export default function ComingSoonScene() {
   const scene = useRef<HTMLDivElement>(null);
@@ -62,9 +64,7 @@ export default function ComingSoonScene() {
       <Image
         alt=""
         className={`${poster} absolute top-[69svh] left-1/2 w-[min(222svh,341vw)] max-w-none -translate-1/2`}
-        height={825}
-        src="/coming-soon.webp"
-        width={3038}
+        src={comingSoon}
       />
       <div aria-hidden="true" className="absolute inset-0" ref={scene} />
       <div className="pointer-events-none absolute inset-x-0 top-[14.5svh] flex justify-center">
@@ -73,10 +73,8 @@ export default function ComingSoonScene() {
             <Image
               alt="TEDxMEC"
               className="h-auto w-full"
-              height={181}
               preload
-              src="/wordmark.png"
-              width={1101}
+              src={wordmark}
             />
           </h1>
           <p

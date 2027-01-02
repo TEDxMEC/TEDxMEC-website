@@ -1,5 +1,6 @@
 import { gsap } from "gsap";
 import * as THREE from "three";
+import moonSurface from "@/assets/moon-surface.webp";
 import { createBird } from "./bird";
 import { createMoon, MOON_DISTANCE } from "./moon";
 import { createSea } from "./sea";
@@ -14,7 +15,7 @@ const FRAMES_TO_CHECK = 40;
 
 export async function createCinematic({ host, titles, onFailure }) {
   const surface = await new THREE.TextureLoader().loadAsync(
-    "/moon-surface.webp",
+    moonSurface.src,
   );
   const small =
     window.innerWidth < 768 || (navigator.hardwareConcurrency || 4) <= 4;
