@@ -1,85 +1,95 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 
 export default function ComingSoonScene() {
-  const root = useRef<HTMLElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
+  const scene = useRef<HTMLDivElement>(null);
+  const logo = useRef<HTMLHeadingElement>(null);
+  const coming = useRef<HTMLSpanElement>(null);
+  const soon = useRef<HTMLSpanElement>(null);
+  const [still, setStill] = useState(false);
 
   useEffect(() => {
-    let disposed = false;
-    let destroy: (() => void) | undefined;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let closed = false;
+    let stop: (() => void) | undefined;
+    const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    const showFallback = () => {
-      destroy?.();
-      destroy = undefined;
-      root.current?.classList.add("is-ready", "is-fallback");
-    };
+    function showStill() {
+      stop?.();
+      stop = undefined;
+      if (!closed) setStill(true);
+    }
 
-    const start = async () => {
-      if (motion.matches) {
-        showFallback();
-        return;
-      }
-
+    async function play() {
+      if (lessMotion.matches) return showStill();
       try {
-        const { createCinematic } = await import("../three/createCinematic.js");
-        if (disposed || motion.matches) {
-          if (!disposed) showFallback();
-          return;
-        }
-
-        const host = viewport.current;
-        const experience = root.current;
-        const wordmark = experience?.querySelector<HTMLImageElement>(".wordmark");
-        if (!host || !experience || !wordmark) {
-          showFallback();
-          return;
-        }
-
-        if (!wordmark.complete) await wordmark.decode();
-        if (disposed || motion.matches) {
-          if (!disposed) showFallback();
-          return;
-        }
-
-        destroy = createCinematic(host, experience, showFallback);
+        const { createCinematic } = await import("@/three/createCinematic");
+        if (closed || lessMotion.matches) return showStill();
+        stop = await createCinematic({
+          host: scene.current,
+          titles: [logo.current, coming.current, soon.current],
+          onFailure: showStill,
+        });
+        if (closed) stop();
+        else if (lessMotion.matches) showStill();
       } catch (error) {
-        console.warn("Cinematic unavailable; displaying identity.", error);
-        if (!disposed) showFallback();
+        console.warn("The 3D scene is unavailable, showing the poster.", error);
+        showStill();
       }
-    };
+    }
 
-    const onMotionChange = () => {
-      if (motion.matches) showFallback();
-    };
+    function onMotionChange() {
+      if (lessMotion.matches) showStill();
+    }
 
-    motion.addEventListener("change", onMotionChange);
-    void start();
-
+    lessMotion.addEventListener("change", onMotionChange);
+    void play();
     return () => {
-      disposed = true;
-      destroy?.();
-      destroy = undefined;
-      motion.removeEventListener("change", onMotionChange);
+      closed = true;
+      stop?.();
+      lessMotion.removeEventListener("change", onMotionChange);
     };
   }, []);
 
+  const title = still
+    ? "opacity-100"
+    : "opacity-0 noscript:opacity-100 motion-reduce:opacity-100";
+  const poster = still ? "" : "hidden noscript:block motion-reduce:block";
+
   return (
-    <main className="experience" ref={root}>
-      <div className="scene" ref={viewport} aria-hidden="true" />
-      <div className="atmosphere" aria-hidden="true" />
-      <div className="grain" aria-hidden="true" />
-      <div className="flash" aria-hidden="true" />
-      <div className="loading" role="status" aria-label="Loading"><span /></div>
-      <div className="identity">
-        <h1 aria-label="TEDxMEC">
-          <span className="sr-only">TEDxMEC</span>
-          <img className="wordmark" src="/wordmark.png" width="1101" height="181" alt="" fetchPriority="high" />
-        </h1>
-        <div className="subtitle" data-nosnippet="">
-          <p>COMING SOON</p>
+    <main className="relative h-svh min-h-72 overflow-hidden bg-black">
+      <Image
+        alt=""
+        className={`${poster} absolute top-[69svh] left-1/2 w-[min(222svh,341vw)] max-w-none -translate-1/2`}
+        height={825}
+        src="/coming-soon.webp"
+        width={3038}
+      />
+      <div aria-hidden="true" className="absolute inset-0" ref={scene} />
+      <div className="pointer-events-none absolute inset-x-0 top-[14.5svh] flex justify-center">
+        <div className="@container w-[min(74vw,50svh)]">
+          <h1 className={title} ref={logo}>
+            <Image
+              alt="TEDxMEC"
+              className="h-auto w-full"
+              height={181}
+              preload
+              src="/wordmark.png"
+              width={1101}
+            />
+          </h1>
+          <p
+            className="mt-[6cqw] text-center font-title text-[10cqw] leading-none font-bold whitespace-nowrap"
+            data-nosnippet=""
+          >
+            <span className={`inline-block ${title}`} ref={coming}>
+              COMING
+            </span>{" "}
+            <span className={`inline-block text-tedx ${title}`} ref={soon}>
+              SOON
+            </span>
+          </p>
         </div>
       </div>
     </main>

@@ -1,5 +1,12 @@
 import type { Metadata, Viewport } from "next";
+import { Montserrat } from "next/font/google";
 import "./globals.css";
+
+const montserrat = Montserrat({
+  subsets: ["latin"],
+  weight: "700",
+  variable: "--font-montserrat",
+});
 
 const siteUrl = "https://tedx.mec.ac.in";
 const siteTitle = "TEDxMEC | Ideas Worth Spreading";
@@ -120,8 +127,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body>
+    <html lang="en" className={`${montserrat.variable} bg-black`}>
+      <body className="overflow-hidden bg-black text-white antialiased">
         {children}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       </body>

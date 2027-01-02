@@ -1,1 +1,6 @@
-@import "./coming-soon.css";
+@import "tailwindcss";
+
+@theme {
+  --color-tedx: #eb0028;
+  --font-title: var(--font-montserrat), Arial, Helvetica, sans-serif;
+}
